@@ -7,6 +7,8 @@ namespace App\Entity;
 use App\Enum\ProposalKind;
 use App\Enum\ProposalStatus;
 use App\Number\Decimal;
+use App\Rule\RuleCode;
+use App\Rule\RuleViolation;
 use BcMath\Number;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -60,5 +62,68 @@ final class Proposal
         #[ORM\ManyToOne]
         public private(set) ?self $relatedProposal = null,
     ) {
+    }
+
+    public function confirm(\DateTimeImmutable $now): void
+    {
+        if (ProposalStatus::Pending !== $this->status) {
+            throw self::alreadyDecided();
+        }
+
+        $this->status = ProposalStatus::Confirmed;
+        $this->decidedAt = $now;
+    }
+
+    /**
+     * A confirmed proposal can be rejected too. A rejection is final.
+     */
+    public function reject(\DateTimeImmutable $now): void
+    {
+        if (ProposalStatus::Rejected === $this->status) {
+            throw self::alreadyDecided();
+        }
+
+        $this->status = ProposalStatus::Rejected;
+        $this->decidedAt = $now;
+    }
+
+    /**
+     * Corrections and duplicates depend on the decision about the proposal that they refer to.
+     */
+    public function assertDecided(): void
+    {
+        if (ProposalStatus::Pending === $this->status) {
+            throw new RuleViolation(
+                RuleCode::OriginalPending,
+                \sprintf('Спочатку вирішіть щодо %s: %s.', $this->chatMessage->externalId, $this->summary()),
+                ['message' => $this->chatMessage->externalId, 'proposal_id' => (int) $this->id],
+            );
+        }
+    }
+
+    /**
+     * A proposal and its corrections have one volume. This is the proposal that they all refer to.
+     */
+    public function groupRoot(): self
+    {
+        return ProposalKind::Correction === $this->kind && null !== $this->relatedProposal ? $this->relatedProposal : $this;
+    }
+
+    /**
+     * Names the work for the engineer: one message can have several proposals.
+     */
+    private function summary(): string
+    {
+        $name = $this->estimateLine->name ?? $this->description ?? 'робота без опису';
+        if (null === $this->qty) {
+            return $name;
+        }
+
+        return rtrim(\sprintf('%s, %s %s', $name, Decimal::format($this->qty), $this->estimateLine->unit ?? $this->unit));
+    }
+
+    private static function alreadyDecided(): RuleViolation
+    {
+        return new RuleViolation(RuleCode::AlreadyDecided, 'Щодо цієї пропозиції вже є рішення.');
     }
 }

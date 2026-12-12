@@ -38,4 +38,9 @@ final class ExtraWork
         public private(set) \DateTimeImmutable $createdAt,
     ) {
     }
+
+    public function editNote(?string $note): void
+    {
+        $this->note = $note;
+    }
 }

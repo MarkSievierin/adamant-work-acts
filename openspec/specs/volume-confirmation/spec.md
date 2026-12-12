@@ -28,7 +28,7 @@ The system SHALL report by how much the confirmed volume would exceed the estima
 - **THEN** 185 m are confirmed on line 3
 
 ### Requirement: A correction replaces the earlier quantity
-The system SHALL treat the quantity of a correction as the new total of the corrected proposal, not as an addition. A correction SHALL be confirmed only after the proposal that it corrects.
+The system SHALL keep at most one active volume for a proposal and all its corrections: the one confirmed last. A correction SHALL be confirmed only after the engineer has confirmed or rejected the proposal that it corrects.
 
 #### Scenario: Foreman corrects himself
 - **WHEN** 40 m from m05 are confirmed and the engineer confirms the correction to 35 m from m11
@@ -37,6 +37,22 @@ The system SHALL treat the quantity of a correction as the new total of the corr
 #### Scenario: Correction before the original
 - **WHEN** the proposal from m05 is still pending and the engineer confirms the correction from m11
 - **THEN** the server rejects the request and asks to decide on m05 first
+
+#### Scenario: The original was rejected
+- **WHEN** the engineer rejects 40 m from m05 and then confirms the correction to 35 m from m11
+- **THEN** the confirmed volume is 35 m
+
+#### Scenario: The original is rejected after the correction
+- **WHEN** the engineer confirms 40 m from m05, confirms the correction to 35 m from m11, and then rejects m05
+- **THEN** the confirmed volume is still 35 m
+
+#### Scenario: Two corrections of a rejected original
+- **WHEN** m05 is rejected and the engineer confirms a correction to 35 m and then another one to 36 m
+- **THEN** the confirmed volume is 36 m, not 71 m
+
+#### Scenario: Earlier decision stays in the history
+- **WHEN** a correction replaces 40 m with 35 m
+- **THEN** the record of 40 m is kept with the time when it was revoked
 
 ### Requirement: Confirmed volume covers existing acts
 The system SHALL reject any change that makes the confirmed volume of a line smaller than the volume taken by acts that are not cancelled.
@@ -51,3 +67,127 @@ The system SHALL keep accepted extra works in a separate list with an optional n
 #### Scenario: Motion sensors
 - **WHEN** the engineer accepts 3 motion sensors from m18
 - **THEN** they appear in the list of extra works, and no estimate line changes
+
+### Requirement: Confirmed volume can be changed
+The system SHALL let the engineer change the line or quantity of confirmed volume. The rules about the excess over the estimate and about existing acts SHALL apply to the result.
+
+#### Scenario: Wrong cable
+- **WHEN** 45 m are confirmed on line 2 and the engineer moves them to line 3
+- **THEN** line 2 loses 45 m and line 3 gains 45 m
+
+#### Scenario: Moved volume is already in an act
+- **WHEN** an act that is not cancelled holds these 45 m of line 2 and the engineer moves them to line 3
+- **THEN** the server rejects the change
+
+### Requirement: A rejection is final
+The system SHALL let the engineer reject a pending or a confirmed proposal. Rejecting a confirmed proposal SHALL revoke its volume. A rejected proposal SHALL NOT be confirmed later. The engineer adds the volume by hand instead.
+
+#### Scenario: Confirmed proposal is rejected
+- **WHEN** 12 pieces from m05 are confirmed, no act holds them, and the engineer rejects the proposal
+- **THEN** the confirmed volume of line 5 is 0
+
+#### Scenario: Confirming a rejected proposal
+- **WHEN** the engineer confirms a proposal that was rejected
+- **THEN** the server rejects the request
+
+### Requirement: Incomplete proposals are completed by the engineer
+The system SHALL NOT confirm a proposal of any kind as volume until both the estimate line and the quantity are known, from the proposal or from the engineer.
+
+#### Scenario: Unknown cable
+- **WHEN** the engineer confirms the question from m08 without an estimate line
+- **THEN** the server rejects the request
+
+#### Scenario: The engineer answers the question
+- **WHEN** the engineer confirms it with line 3 and 45 m
+- **THEN** the confirmed volume of line 3 grows by 45 m
+
+### Requirement: Duplicates add no volume
+The system SHALL close a duplicate without volume when the engineer agrees with it. If the engineer disagrees, the system SHALL let the engineer count it as volume, but only after the proposal that it repeats is decided.
+
+#### Scenario: The panel is reported twice
+- **WHEN** 1 piece from m12 is confirmed and the engineer agrees that m13 is its duplicate
+- **THEN** the confirmed volume of line 9 is 1
+
+#### Scenario: Not a duplicate
+- **WHEN** 12 pieces of line 5 are confirmed, and the engineer counts a proposal marked as their duplicate, with line 5 and 12 pieces
+- **THEN** the confirmed volume of line 5 is 24
+
+#### Scenario: The duplicate is counted before the original
+- **WHEN** 40 m from m05 are still pending and the engineer counts its duplicate m15
+- **THEN** the server rejects the request, asks to decide on m05 first, and the confirmed volume is 0
+
+### Requirement: A correction can name another line
+The system SHALL use the line of a correction when it differs from the line proposed for the original. Otherwise it SHALL keep the line that the engineer has confirmed.
+
+#### Scenario: Another cable
+- **WHEN** 40 m are confirmed on line 3 as proposed, and the engineer confirms a correction to line 2 with 40 m
+- **THEN** line 3 has 0 m and line 2 has 40 m
+
+#### Scenario: The engineer has already changed the line
+- **WHEN** m05 was proposed for line 2, the engineer confirmed it on line 3, and the correction changes only the quantity
+- **THEN** the corrected quantity stays on line 3
+
+### Requirement: Unclear corrections are refused
+The system SHALL refuse to confirm a correction when the original was confirmed without volume, as a duplicate or an extra work, when the original is a rejected duplicate without volume, and when the original was rejected but its duplicate holds the volume. It SHALL refuse to reject a correction that holds the volume while the original or another correction is confirmed as volume, because it is unclear which volume should remain.
+
+#### Scenario: Correction of an agreed duplicate
+- **WHEN** m15 was closed as a duplicate and the engineer confirms a correction of m15
+- **THEN** the server rejects the request and no volume is added
+
+#### Scenario: Correction of a rejected duplicate
+- **WHEN** 40 m from m05 are confirmed, its duplicate m15 is rejected, and the engineer confirms a correction of m15 to 35 m
+- **THEN** the server rejects the request and the confirmed volume is still 40 m
+
+#### Scenario: The duplicate of the original is counted
+- **WHEN** m05 is rejected, its duplicate m15 is counted with 40 m, and the engineer confirms the correction of m05 to 35 m
+- **THEN** the server rejects the request, names m15, and the confirmed volume is still 40 m
+
+#### Scenario: Rejecting a correction of confirmed work
+- **WHEN** m05 and its correction m11 are confirmed and the engineer rejects m11
+- **THEN** the server rejects the request, and the engineer changes the quantity instead
+
+#### Scenario: Rejecting the last of two corrections
+- **WHEN** m05 is rejected, corrections to 35 m and then to 36 m are confirmed, and the engineer rejects the second one
+- **THEN** the server rejects the request and the confirmed volume is still 36 m
+
+#### Scenario: Rejecting every decision of the group
+- **WHEN** the engineer rejects the correction to 35 m first and the correction to 36 m after it
+- **THEN** the confirmed volume is 0
+
+#### Scenario: The correction became an extra work
+- **WHEN** 4 pieces are confirmed on line 6 by mistake, their correction is accepted as an extra work, and the engineer rejects the original
+- **THEN** the confirmed volume of line 6 is 0
+
+### Requirement: A duplicate of rejected work is not closed
+The system SHALL close a duplicate only after the proposal that it repeats is decided. It SHALL refuse to close the duplicate when that proposal was rejected and no correction of it holds volume, because the work would be lost.
+
+#### Scenario: The first report was rejected
+- **WHEN** the panel from m12 is rejected and the engineer agrees that m13 is its duplicate
+- **THEN** the server rejects the request
+
+#### Scenario: The first report is not decided
+- **WHEN** the panel from m12 is still pending and the engineer agrees that m13 is its duplicate
+- **THEN** the server rejects the request and asks to decide on m12 first
+
+#### Scenario: The work is already counted by a correction
+- **WHEN** m05 is rejected, its correction to 35 m is confirmed, and the engineer agrees with a duplicate of m05
+- **THEN** the duplicate is closed and the confirmed volume is still 35 m
+
+### Requirement: Work with a closed duplicate is not rejected
+The system SHALL refuse to reject the proposal that holds the volume while a duplicate is closed because of this work, and SHALL name the message of the duplicate. The engineer SHALL be able to reject the duplicate first.
+
+#### Scenario: The first report is rejected after the duplicate
+- **WHEN** the panel from m12 is confirmed, its duplicate m13 is closed, and the engineer rejects m12
+- **THEN** the server rejects the request, names m13, and the confirmed volume of line 9 is still 1
+
+#### Scenario: Both reports are wrong
+- **WHEN** the engineer rejects m13 first and m12 after it
+- **THEN** the confirmed volume of line 9 is 0
+
+#### Scenario: The duplicate is counted as separate work
+- **WHEN** 12 pieces from m05 are confirmed, its duplicate is counted with 12 pieces more, and the engineer rejects m05
+- **THEN** the confirmed volume of line 5 is 12
+
+#### Scenario: The duplicate repeats an extra work
+- **WHEN** m13 is confirmed on line 6, its correction is accepted as an extra work, a duplicate of this correction is closed, and the engineer rejects m13
+- **THEN** the confirmed volume of line 6 is 0
