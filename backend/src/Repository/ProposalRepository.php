@@ -36,20 +36,41 @@ final readonly class ProposalRepository
     }
 
     /**
-     * The original and all its corrections, except the given proposal.
+     * The original and all its corrections, except the given proposal. An accepted extra work is not volume.
      */
     public function hasOtherConfirmedInGroup(Proposal $proposal): bool
     {
         return 0 < (int) $this->entityManager->createQuery(
             'SELECT COUNT(other.id) FROM App\Entity\Proposal other
             WHERE other <> :proposal AND other.status = :confirmed
-            AND (other = :root OR (other.relatedProposal = :root AND other.kind = :correction))',
+            AND (other = :root OR (other.relatedProposal = :root AND other.kind = :correction))
+            AND NOT EXISTS (SELECT extra.id FROM App\Entity\ExtraWork extra WHERE extra.proposal = other)',
         )
             ->setParameter('proposal', $proposal)
             ->setParameter('root', $proposal->groupRoot())
             ->setParameter('confirmed', ProposalStatus::Confirmed)
             ->setParameter('correction', ProposalKind::Correction)
             ->getSingleScalarResult();
+    }
+
+    /**
+     * Duplicates of the proposal or of any correction of it.
+     *
+     * @return list<Proposal>
+     */
+    public function duplicatesOfGroup(Proposal $root): array
+    {
+        /* @var list<Proposal> */
+        return $this->entityManager->createQuery(
+            'SELECT duplicate FROM App\Entity\Proposal duplicate JOIN duplicate.relatedProposal original
+            WHERE duplicate.kind = :duplicate
+            AND (original = :root OR (original.relatedProposal = :root AND original.kind = :correction))
+            ORDER BY duplicate.id',
+        )
+            ->setParameter('duplicate', ProposalKind::Duplicate)
+            ->setParameter('root', $root)
+            ->setParameter('correction', ProposalKind::Correction)
+            ->getResult();
     }
 
     public function add(Proposal $proposal): void

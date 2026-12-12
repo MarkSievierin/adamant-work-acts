@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Application\Volume;
 
 use App\Application\EstimateTransaction;
+use App\Entity\Proposal;
+use App\Enum\ProposalStatus;
 use App\Repository\ConfirmedWorkRepository;
 use App\Repository\ExtraWorkRepository;
 use App\Repository\ProposalRepository;
@@ -42,10 +44,35 @@ final readonly class RejectProposal
                 );
             }
 
+            if (null !== $work) {
+                $this->assertNoClosedDuplicates($proposal->groupRoot());
+            }
+
             $proposal->reject($this->clock->now());
             if (null !== $work) {
                 $this->volumeLedger->revoke($work);
             }
         });
+    }
+
+    /**
+     * A duplicate is closed because this work is counted. Without the work, both reports would be lost.
+     */
+    private function assertNoClosedDuplicates(Proposal $root): void
+    {
+        foreach ($this->proposals->duplicatesOfGroup($root) as $duplicate) {
+            if (ProposalStatus::Confirmed === $duplicate->status
+                && null === $this->works->activeInGroupOf($duplicate)
+                && !$this->extraWorks->existsFor($duplicate)
+                && (null === $duplicate->relatedProposal || !$this->extraWorks->existsFor($duplicate->relatedProposal))
+            ) {
+                $message = $duplicate->chatMessage->externalId;
+                throw new RuleViolation(
+                    RuleCode::DuplicateClosed,
+                    \sprintf('Через цю роботу закрито дубль із %s. Якщо роботи справді не було, спочатку відхиліть дубль.', $message),
+                    ['message' => $message, 'proposal_id' => (int) $duplicate->id],
+                );
+            }
+        }
     }
 }

@@ -39,7 +39,7 @@ final readonly class AgreeWithDuplicate
             $original?->assertDecided();
             // A rejected proposal may still have volume: from its correction.
             if (ProposalStatus::Rejected === $original?->status && null === $this->works->activeInGroupOf($original->groupRoot())) {
-                throw new RuleViolation(RuleCode::OriginalRejected, 'Пропозицію, яку повторює цей дубль, відхилено. Зарахуйте роботу або відхиліть і дубль.');
+                throw new RuleViolation(RuleCode::OriginalRejected, 'Пропозицію, яку повторює цей дубль, відхилено. Якщо роботу вже зараховано з іншого повідомлення, відхиліть і дубль. Якщо ні, зарахуйте її.');
             }
 
             $proposal->confirm($this->clock->now());

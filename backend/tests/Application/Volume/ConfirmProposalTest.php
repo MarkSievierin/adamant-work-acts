@@ -232,6 +232,41 @@ final class ConfirmProposalTest extends VolumeTestCase
         $this->assertConfirmed(3, '40');
     }
 
+    public function testCorrectionOfRejectedDuplicateIsRefused(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $this->confirm($original);
+        $duplicate = $this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original);
+        $this->service(RejectProposal::class)($duplicate);
+
+        $this->assertRefused(
+            RuleCode::NothingToCorrect,
+            fn () => $this->confirm($this->proposal('m16', ProposalKind::Correction, line: 3, qty: '35', related: $duplicate)),
+        );
+
+        $this->assertConfirmed(3, '40');
+    }
+
+    public function testCorrectionIsRefusedWhenDuplicateOfRejectedOriginalHoldsTheVolume(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $duplicate = $this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original);
+        $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
+        $this->service(RejectProposal::class)($original);
+        $this->confirm($duplicate);
+
+        $violation = $this->assertRefused(RuleCode::AlreadyCounted, fn () => $this->confirm($correction));
+        self::assertSame(['message' => 'm15', 'proposal_id' => $duplicate], $violation->details);
+        $this->assertConfirmed(3, '40');
+
+        // The duplicate may have its own correction, which holds the volume then.
+        $correctionOfDuplicate = $this->proposal('m16', ProposalKind::Correction, qty: '38', related: $duplicate);
+        $this->confirm($correctionOfDuplicate);
+        $violation = $this->assertRefused(RuleCode::AlreadyCounted, fn () => $this->confirm($correction));
+        self::assertSame(['message' => 'm16', 'proposal_id' => $correctionOfDuplicate], $violation->details);
+        $this->assertConfirmed(3, '38');
+    }
+
     public function testCorrectionOfAcceptedExtraWorkIsRefused(): void
     {
         $extra = $this->proposal('m18', ProposalKind::Extra, qty: '3', description: 'Датчики руху', unit: 'шт');
@@ -281,6 +316,18 @@ final class ConfirmProposalTest extends VolumeTestCase
         $this->assertRefused(RuleCode::BelowActs, fn () => $this->confirm($correction));
 
         $this->assertConfirmed(3, '40');
+    }
+
+    public function testDuplicateIsCountedOnlyAfterTheOriginalIsDecided(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $duplicate = $this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original);
+
+        $violation = $this->assertRefused(RuleCode::OriginalPending, fn () => $this->confirm($duplicate));
+
+        self::assertSame(['message' => 'm05', 'proposal_id' => $original], $violation->details);
+        $this->assertConfirmed(3, '0');
+        $this->assertProposalStatus('pending', $duplicate);
     }
 
     public function testDuplicateCanBeCountedAsVolume(): void

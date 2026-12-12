@@ -12,6 +12,7 @@ use App\Entity\Proposal;
 use App\Enum\ProposalKind;
 use App\Enum\ProposalStatus;
 use App\Repository\ConfirmedWorkRepository;
+use App\Repository\ExtraWorkRepository;
 use App\Repository\ProposalRepository;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
@@ -29,6 +30,7 @@ final readonly class ConfirmProposal
         private EstimateTransaction $transaction,
         private ProposalRepository $proposals,
         private ConfirmedWorkRepository $works,
+        private ExtraWorkRepository $extraWorks,
         private VolumeLedger $volumeLedger,
         private ClockInterface $clock,
     ) {
@@ -45,6 +47,9 @@ final readonly class ConfirmProposal
             function (Estimate $estimate) use ($proposalId, $estimateLineId, $qty, $acknowledgedExcess): void {
                 $proposal = $this->proposals->get($proposalId);
                 $proposal->confirm($this->clock->now());
+                if (ProposalKind::Duplicate === $proposal->kind) {
+                    $proposal->relatedProposal?->assertDecided();
+                }
 
                 $original = ProposalKind::Correction === $proposal->kind ? $proposal->relatedProposal : null;
                 $replaced = null !== $original ? $this->volumeToCorrect($original) : null;
@@ -71,14 +76,43 @@ final readonly class ConfirmProposal
         $original->assertDecided();
 
         $work = $this->works->activeInGroupOf($original);
-        if (null === $work && ProposalStatus::Confirmed === $original->status) {
-            throw new RuleViolation(
-                RuleCode::NothingToCorrect,
-                'Початкову пропозицію закрито без обсягу за кошторисом. Відхиліть виправлення, а якщо кількість справді інша, змініть її в підтвердженому обсязі.',
-            );
+        if (null === $work) {
+            $this->assertCountsOnItsOwn($original);
         }
 
         return $work;
+    }
+
+    /**
+     * Without volume to replace, a correction adds its own. That is right only for rejected work
+     * that nothing else has counted.
+     */
+    private function assertCountsOnItsOwn(Proposal $original): void
+    {
+        if ($this->extraWorks->existsFor($original)) {
+            throw new RuleViolation(
+                RuleCode::NothingToCorrect,
+                'Початкову пропозицію прийнято як додаткову роботу. Відхиліть виправлення, а нову кількість запишіть у примітці до додаткової роботи.',
+            );
+        }
+        if (ProposalStatus::Confirmed === $original->status || ProposalKind::Duplicate === $original->kind) {
+            throw new RuleViolation(
+                RuleCode::NothingToCorrect,
+                'Це виправлення дубля, який не додав обсягу. Відхиліть виправлення. Якщо кількість справді інша, змініть її в підтвердженому обсязі, а якщо роботу ще не зараховано, додайте її вручну.',
+            );
+        }
+
+        foreach ($this->proposals->duplicatesOfGroup($original) as $duplicate) {
+            $counted = $this->works->activeInGroupOf($duplicate)?->proposal;
+            if (null !== $counted) {
+                $message = $counted->chatMessage->externalId;
+                throw new RuleViolation(
+                    RuleCode::AlreadyCounted,
+                    \sprintf('Дубль цієї роботи вже зараховано з %s. Якщо це та сама робота, змініть кількість там, а виправлення відхиліть. Якщо інша, додайте її вручну.', $message),
+                    ['message' => $message, 'proposal_id' => (int) $counted->id],
+                );
+            }
+        }
     }
 
     /**

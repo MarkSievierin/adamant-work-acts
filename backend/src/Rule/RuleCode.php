@@ -18,6 +18,8 @@ enum RuleCode: string
     case OtherDecisionConfirmed = 'other_decision_confirmed';
     case OriginalRejected = 'original_rejected';
     case NothingToCorrect = 'nothing_to_correct';
+    case AlreadyCounted = 'already_counted';
+    case DuplicateClosed = 'duplicate_closed';
     case NotDuplicate = 'not_duplicate';
     case ExtraWorkAccepted = 'extra_work_accepted';
 }

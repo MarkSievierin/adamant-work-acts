@@ -144,17 +144,103 @@ final class DecisionsTest extends VolumeTestCase
         $this->assertConfirmed(3, '40');
     }
 
-    public function testClosedDuplicateDoesNotBlockRejectingTheCorrection(): void
+    public function testCorrectionWithClosedDuplicateOfTheOriginalIsNotRejected(): void
     {
         $original = $this->proposal('m05', line: 3, qty: '40');
         $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
         $this->service(RejectProposal::class)($original);
         $this->confirm($correction);
-        $this->service(AgreeWithDuplicate::class)($this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original));
+        $ofOriginal = $this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original);
+        $ofCorrection = $this->proposal('m16', ProposalKind::Duplicate, line: 3, qty: '35', related: $correction);
+        $this->service(AgreeWithDuplicate::class)($ofOriginal);
+        $this->service(AgreeWithDuplicate::class)($ofCorrection);
 
+        $this->assertRefused(RuleCode::DuplicateClosed, fn () => $this->service(RejectProposal::class)($correction));
+        $this->service(RejectProposal::class)($ofOriginal);
+        $this->assertRefused(RuleCode::DuplicateClosed, fn () => $this->service(RejectProposal::class)($correction));
+        $this->assertConfirmed(3, '35');
+
+        $this->service(RejectProposal::class)($ofCorrection);
         $this->service(RejectProposal::class)($correction);
-
         $this->assertConfirmed(3, '0');
+    }
+
+    public function testOriginalCanBeRejectedWhenItsCorrectionBecameAnExtraWork(): void
+    {
+        $original = $this->proposal('m13', line: 6, qty: '4');
+        $this->confirm($original);
+        $correction = $this->proposal('m14', ProposalKind::Correction, qty: '3', related: $original, description: 'Інтернет-розетки', unit: 'шт');
+        $this->service(AcceptExtraWork::class)($correction);
+
+        $this->service(RejectProposal::class)($original);
+
+        $this->assertConfirmed(6, '0');
+    }
+
+    public function testClosedDuplicateOfAnExtraWorkDoesNotBlockTheRejection(): void
+    {
+        $original = $this->proposal('m13', line: 6, qty: '4');
+        $this->confirm($original);
+        $correction = $this->proposal('m14', ProposalKind::Correction, qty: '3', related: $original, description: 'Інтернет-розетки', unit: 'шт');
+        $this->service(AcceptExtraWork::class)($correction);
+        $this->service(AgreeWithDuplicate::class)($this->proposal('m15', ProposalKind::Duplicate, qty: '3', related: $correction));
+
+        $this->service(RejectProposal::class)($original);
+
+        $this->assertConfirmed(6, '0');
+    }
+
+    public function testWorkWithClosedDuplicateIsNotRejected(): void
+    {
+        $panel = $this->proposal('m12', line: 9, qty: '1');
+        $this->confirm($panel);
+        $duplicate = $this->proposal('m13', ProposalKind::Duplicate, line: 9, qty: '1', related: $panel);
+        $this->service(AgreeWithDuplicate::class)($duplicate);
+
+        $violation = $this->assertRefused(RuleCode::DuplicateClosed, fn () => $this->service(RejectProposal::class)($panel));
+        self::assertSame(['message' => 'm13', 'proposal_id' => $duplicate], $violation->details);
+        $this->assertConfirmed(9, '1');
+
+        $this->service(RejectProposal::class)($duplicate);
+        $this->service(RejectProposal::class)($panel);
+        $this->assertConfirmed(9, '0');
+    }
+
+    public function testWorkWithOtherDuplicatesCanBeRejected(): void
+    {
+        $original = $this->proposal('m05', line: 5, qty: '12');
+        $this->confirm($original);
+        $this->confirm($this->proposal('m15', ProposalKind::Duplicate, line: 5, qty: '12', related: $original));
+        $this->proposal('m16', ProposalKind::Duplicate, line: 5, qty: '12', related: $original);
+        $extra = $this->proposal('m17', ProposalKind::Duplicate, qty: '2', related: $original, description: 'Датчики руху', unit: 'шт');
+        $this->service(AcceptExtraWork::class)($extra);
+
+        $this->service(RejectProposal::class)($original);
+
+        $this->assertConfirmed(5, '12');
+    }
+
+    public function testCountedDuplicateCanBeRejectedWhenTheOriginalIsConfirmed(): void
+    {
+        $original = $this->proposal('m05', line: 5, qty: '12');
+        $this->confirm($original);
+        $duplicate = $this->proposal('m15', ProposalKind::Duplicate, line: 5, qty: '12', related: $original);
+        $this->confirm($duplicate);
+
+        $this->service(RejectProposal::class)($duplicate);
+
+        $this->assertConfirmed(5, '12');
+    }
+
+    public function testDuplicateOfAcceptedExtraWorkIsClosed(): void
+    {
+        $extra = $this->proposal('m18', ProposalKind::Extra, qty: '3', description: 'Датчики руху', unit: 'шт');
+        $this->service(AcceptExtraWork::class)($extra);
+        $duplicate = $this->proposal('m19', ProposalKind::Duplicate, qty: '3', related: $extra);
+
+        $this->service(AgreeWithDuplicate::class)($duplicate);
+
+        $this->assertProposalStatus('confirmed', $duplicate);
     }
 
     public function testDuplicateOfRejectedWorkIsNotClosed(): void
