@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Application\Volume;
 
 use App\Application\EstimateTransaction;
-use App\Enum\ProposalKind;
-use App\Enum\ProposalStatus;
 use App\Repository\ConfirmedWorkRepository;
 use App\Repository\ExtraWorkRepository;
 use App\Repository\ProposalRepository;
@@ -34,15 +32,16 @@ final readonly class RejectProposal
             if ($this->extraWorks->existsFor($proposal)) {
                 throw new RuleViolation(RuleCode::ExtraWorkAccepted, 'Пропозицію вже прийнято як додаткову роботу.');
             }
-            if (ProposalKind::Correction === $proposal->kind
-                && ProposalStatus::Confirmed === $proposal->status
-                && ProposalStatus::Confirmed === $proposal->relatedProposal?->status
-            ) {
-                throw new RuleViolation(RuleCode::OriginalConfirmed, 'Виправлення замінило підтверджений обсяг. Змініть кількість або спочатку відхиліть початкову пропозицію.');
+
+            $work = $this->works->activeOf($proposal);
+            if (null !== $work && $this->proposals->hasOtherConfirmedInGroup($proposal)) {
+                throw new RuleViolation(
+                    RuleCode::OtherDecisionConfirmed,
+                    'Це виправлення замінило інший підтверджений обсяг. Змініть кількість або спочатку відхиліть попередні пропозиції.',
+                );
             }
 
             $proposal->reject($this->clock->now());
-            $work = $this->works->activeOf($proposal);
             if (null !== $work) {
                 $this->volumeBook->revoke($work);
             }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Proposal;
+use App\Enum\ProposalKind;
+use App\Enum\ProposalStatus;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,6 +33,23 @@ final readonly class ProposalRepository
         );
 
         return \is_int($estimateId) ? $estimateId : throw self::notFound();
+    }
+
+    /**
+     * The original and all its corrections, except the given proposal.
+     */
+    public function hasOtherConfirmedInGroup(Proposal $proposal): bool
+    {
+        return 0 < (int) $this->entityManager->createQuery(
+            'SELECT COUNT(other.id) FROM App\Entity\Proposal other
+            WHERE other <> :proposal AND other.status = :confirmed
+            AND (other = :root OR (other.relatedProposal = :root AND other.kind = :correction))',
+        )
+            ->setParameter('proposal', $proposal)
+            ->setParameter('root', $proposal->groupRoot())
+            ->setParameter('confirmed', ProposalStatus::Confirmed)
+            ->setParameter('correction', ProposalKind::Correction)
+            ->getSingleScalarResult();
     }
 
     public function add(Proposal $proposal): void

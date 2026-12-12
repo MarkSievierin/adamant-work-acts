@@ -73,7 +73,7 @@ final class DecisionsTest extends VolumeTestCase
         $this->confirm($original);
         $this->confirm($correction);
 
-        $this->assertRefused(RuleCode::OriginalConfirmed, fn () => $this->service(RejectProposal::class)($correction));
+        $this->assertRefused(RuleCode::OtherDecisionConfirmed, fn () => $this->service(RejectProposal::class)($correction));
 
         $this->assertConfirmed(3, '35');
         $this->assertProposalStatus('confirmed', $correction);
@@ -88,6 +88,73 @@ final class DecisionsTest extends VolumeTestCase
         $this->service(RejectProposal::class)($correction);
 
         $this->assertConfirmed(3, '40');
+    }
+
+    public function testLastOfTwoCorrectionsIsRejectedOnlyAfterTheFirstOne(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $first = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
+        $second = $this->proposal('m12', ProposalKind::Correction, qty: '36', related: $original);
+        $this->service(RejectProposal::class)($original);
+        $this->confirm($first);
+        $this->confirm($second);
+
+        $this->assertRefused(RuleCode::OtherDecisionConfirmed, fn () => $this->service(RejectProposal::class)($second));
+        $this->assertConfirmed(3, '36');
+
+        $this->service(RejectProposal::class)($first);
+        $this->assertConfirmed(3, '36');
+        $this->service(RejectProposal::class)($second);
+        $this->assertConfirmed(3, '0');
+    }
+
+    public function testDuplicateWaitsForTheOriginal(): void
+    {
+        $panel = $this->proposal('m12', line: 9, qty: '1');
+        $duplicate = $this->proposal('m13', ProposalKind::Duplicate, line: 9, qty: '1', related: $panel);
+
+        $violation = $this->assertRefused(RuleCode::OriginalPending, fn () => $this->service(AgreeWithDuplicate::class)($duplicate));
+
+        self::assertSame(['message' => 'm12', 'proposal_id' => $panel], $violation->details);
+        $this->assertProposalStatus('pending', $duplicate);
+    }
+
+    public function testDuplicateIsClosedWhenCorrectionHoldsTheVolume(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
+        $this->service(RejectProposal::class)($original);
+        $this->confirm($correction);
+
+        $this->service(AgreeWithDuplicate::class)($this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original));
+        $this->service(AgreeWithDuplicate::class)($this->proposal('m16', ProposalKind::Duplicate, line: 3, qty: '35', related: $correction));
+
+        $this->assertConfirmed(3, '35');
+    }
+
+    public function testDuplicateOfRejectedCorrectionIsClosedWhenTheOriginalHoldsTheVolume(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
+        $this->confirm($original);
+        $this->service(RejectProposal::class)($correction);
+
+        $this->service(AgreeWithDuplicate::class)($this->proposal('m16', ProposalKind::Duplicate, line: 3, qty: '35', related: $correction));
+
+        $this->assertConfirmed(3, '40');
+    }
+
+    public function testClosedDuplicateDoesNotBlockRejectingTheCorrection(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
+        $this->service(RejectProposal::class)($original);
+        $this->confirm($correction);
+        $this->service(AgreeWithDuplicate::class)($this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original));
+
+        $this->service(RejectProposal::class)($correction);
+
+        $this->assertConfirmed(3, '0');
     }
 
     public function testDuplicateOfRejectedWorkIsNotClosed(): void

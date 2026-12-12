@@ -88,9 +88,31 @@ final class Proposal
     }
 
     /**
+     * Corrections and duplicates depend on the decision about the proposal that they refer to.
+     */
+    public function assertDecided(): void
+    {
+        if (ProposalStatus::Pending === $this->status) {
+            throw new RuleViolation(
+                RuleCode::OriginalPending,
+                \sprintf('Спочатку вирішіть щодо %s: %s.', $this->chatMessage->externalId, $this->summary()),
+                ['message' => $this->chatMessage->externalId, 'proposal_id' => (int) $this->id],
+            );
+        }
+    }
+
+    /**
+     * A proposal and its corrections have one volume. This is the proposal that they all refer to.
+     */
+    public function groupRoot(): self
+    {
+        return ProposalKind::Correction === $this->kind && null !== $this->relatedProposal ? $this->relatedProposal : $this;
+    }
+
+    /**
      * Names the work for the engineer: one message can have several proposals.
      */
-    public function summary(): string
+    private function summary(): string
     {
         $name = $this->estimateLine->name ?? $this->description ?? 'робота без опису';
         if (null === $this->qty) {

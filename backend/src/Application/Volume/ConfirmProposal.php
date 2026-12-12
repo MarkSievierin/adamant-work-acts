@@ -67,19 +67,13 @@ final readonly class ConfirmProposal
         if (ProposalKind::Correction === $original->kind) {
             throw new RuleViolation(RuleCode::CorrectionOfCorrection, 'Це виправлення іншого виправлення. Змініть підтверджену кількість самостійно.');
         }
-        if (ProposalStatus::Pending === $original->status) {
-            throw new RuleViolation(
-                RuleCode::OriginalPending,
-                \sprintf('Спочатку вирішіть щодо %s: %s.', $original->chatMessage->externalId, $original->summary()),
-                ['message' => $original->chatMessage->externalId, 'proposal_id' => (int) $original->id],
-            );
-        }
+        $original->assertDecided();
 
         $work = $this->works->activeInGroupOf($original);
         if (null === $work && ProposalStatus::Confirmed === $original->status) {
             throw new RuleViolation(
                 RuleCode::NothingToCorrect,
-                'Початкову пропозицію закрито без обсягу за кошторисом, тож виправляти нічого. Відхиліть виправлення або додайте обсяг вручну.',
+                'Початкову пропозицію закрито без обсягу за кошторисом. Відхиліть виправлення, а якщо кількість справді інша, змініть її в підтвердженому обсязі.',
             );
         }
 
