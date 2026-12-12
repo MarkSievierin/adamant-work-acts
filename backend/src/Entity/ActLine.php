@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Number\Decimal;
 use BcMath\Number;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -35,11 +36,11 @@ final class ActLine
         public private(set) string $name,
         #[ORM\Column(length: 16)]
         public private(set) string $unit,
-        #[ORM\Column(type: Types::NUMBER, precision: 12, scale: 3)]
+        #[ORM\Column(type: Types::NUMBER, precision: 12, scale: Decimal::QTY_SCALE)]
         public private(set) Number $qty,
-        #[ORM\Column(type: Types::NUMBER, precision: 14, scale: 2)]
+        #[ORM\Column(type: Types::NUMBER, precision: 14, scale: Decimal::MONEY_SCALE)]
         public private(set) Number $price,
-        #[ORM\Column(type: Types::NUMBER, precision: 14, scale: 2)]
+        #[ORM\Column(type: Types::NUMBER, precision: 14, scale: Decimal::MONEY_SCALE)]
         public private(set) Number $amount,
     ) {
     }

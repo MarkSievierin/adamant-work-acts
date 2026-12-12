@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Number\Decimal;
 use BcMath\Number;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -33,7 +34,7 @@ final class Estimate
         public private(set) string $objectName,
         #[ORM\Column(length: 3)]
         public private(set) string $currency,
-        #[ORM\Column(type: Types::NUMBER, precision: 5, scale: 4)]
+        #[ORM\Column(type: Types::NUMBER, precision: 5, scale: Decimal::RATE_SCALE)]
         public private(set) Number $vatRate,
     ) {
         $this->lines = new ArrayCollection();

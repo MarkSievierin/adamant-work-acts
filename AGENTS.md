@@ -42,6 +42,12 @@ Test-first where a rule is at stake, without dogma.
 
 ## Structure
 - `backend/`: Symfony 7.4, Doctrine, PHP 8.5. All routes are under `/api`.
+  - `Command`, `Controller`: accept input and return output, nothing else.
+  - `Import`: file formats to objects, without the database.
+  - `Application`: use cases. They own the transaction and call `flush()`.
+  - `Entity`, `Enum`: the domain and its rules.
+  - `Repository`: queries and locks. No interfaces: there is one implementation.
+  - `Number`: `Decimal::parse` is the only entry for numbers from files, requests and the model.
 - `frontend/`: React, TypeScript, Vite. Simple tables; UI texts are in Ukrainian.
 - `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP.
 

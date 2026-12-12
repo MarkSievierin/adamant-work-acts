@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Number\Decimal;
 use BcMath\Number;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -37,9 +38,9 @@ final class ConfirmedWork
         #[ORM\ManyToOne]
         #[ORM\JoinColumn(nullable: false)]
         public private(set) EstimateLine $estimateLine,
-        #[ORM\Column(type: Types::NUMBER, precision: 12, scale: 3)]
+        #[ORM\Column(type: Types::NUMBER, precision: 12, scale: Decimal::QTY_SCALE)]
         public private(set) Number $qty,
-        #[ORM\Column(type: Types::NUMBER, precision: 12, scale: 3, nullable: true)]
+        #[ORM\Column(type: Types::NUMBER, precision: 12, scale: Decimal::QTY_SCALE, nullable: true)]
         public private(set) ?Number $overEstimateQty,
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
         public private(set) \DateTimeImmutable $confirmedAt,
