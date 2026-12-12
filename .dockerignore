@@ -1,0 +1,10 @@
+.git
+.env
+**/vendor
+**/node_modules
+**/dist
+**/var
+**/.env.local
+**/.env.*.local
+openspec
+docs

@@ -1,0 +1,47 @@
+# Defaults below are for a local run. On a server set the values from .env.example.
+name: work-acts
+
+x-database-url: &database-url postgresql://app:${POSTGRES_PASSWORD:-app}@db:5432/app?serverVersion=19&charset=utf8
+
+services:
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: app
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      target: app
+    environment:
+      APP_SECRET: ${APP_SECRET:-}
+      DATABASE_URL: *database-url
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # docker compose run --rm --build backend-test
+  backend-test:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

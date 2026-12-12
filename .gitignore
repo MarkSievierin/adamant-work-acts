@@ -1,7 +1,6 @@
 # Secrets and local settings
-.env
-.env.local
-.env.*.local
+/.env
+/.env.local
 
 # Dependencies and build output
 vendor/
