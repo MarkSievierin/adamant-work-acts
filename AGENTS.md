@@ -1,0 +1,41 @@
+# Instructions for coding agents
+
+## What this is
+An MVP for one engineer of an electrical installation company. Chat messages of a foreman become proposals (language model), the engineer confirms them, and confirmed volume goes into acts of completed work for the customer.
+
+The main risk is money: volume that is lost, or volume that is billed twice. When rules conflict with convenience, the rules win.
+
+## Where the rules live
+`openspec/specs/` describes the behaviour of the MVP. Read the relevant spec before changing code.
+- `message-extraction`: import of the chat and proposals from the model.
+- `volume-confirmation`: decisions of the engineer, excess over the estimate.
+- `completion-acts`: acts, statuses, numbers, prices and VAT.
+
+A change of behaviour starts with the spec. Each scenario has a test. If a spec is unclear or contradicts the request, ask instead of guessing.
+
+## Rules that must not be broken
+- The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
+- The server checks every rule. The UI may repeat a check but never replaces it.
+- Every operation that changes volume or act status runs in a transaction and first locks the `estimate` row (`SELECT … FOR UPDATE`), before it reads any sums.
+- Money and quantities are `numeric` in the database and decimal strings in PHP. Never `float`.
+- Invariants that a database constraint can express also get a constraint in the migration.
+- No real requests to the language model in tests.
+- Secrets come only from environment variables.
+
+## Structure
+- `backend/`: Symfony 7.4, Doctrine, PHP 8.5. All routes are under `/api`.
+- `frontend/`: React, TypeScript, Vite. Simple tables; UI texts are in Ukrainian.
+- `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP.
+
+## Commands
+- Start everything: `docker compose up --build`, then open http://localhost:8080
+- Tests: `docker compose run --rm --build backend-test`
+- One test: `docker compose run --rm --build backend-test sh bin/run-tests.sh --filter HealthControllerTest`
+- Code style and PHPStan: `docker compose run --rm --build backend-test composer check`
+- Type check and frontend build run as part of the image build.
+
+Run the tests and `composer check` before handing work over, and report what was not checked.
+
+## Conventions
+- Code, comments and commit messages are in English. Comments explain why, not what.
+- Tests run against real PostgreSQL in a separate database `app_test`.

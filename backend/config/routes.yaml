@@ -1,0 +1,4 @@
+# Every controller lives under /api: the web server sends all other paths to the React app.
+controllers:
+    resource: routing.controllers
+    prefix: /api
