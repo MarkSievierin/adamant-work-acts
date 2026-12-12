@@ -14,13 +14,13 @@ The main risk is money: volume that is lost, or volume that is billed twice. Whe
 The specs may be ahead of the code: they were agreed for the whole MVP before the implementation. Each scenario gets a test together with its code.
 
 ## Workflow
-Every stage is an OpenSpec change in `openspec/changes/<name>/`:
+Every stage is an OpenSpec change in `openspec/changes/<name>/`. The skills in `.claude/skills/` (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`) lead through the steps. They need the CLI: `npm install -g @fission-ai/openspec`, Node 22.20 or newer.
 1. **Propose.** Write `proposal.md`, `design.md` with decisions and risks, `tasks.md`, and delta specs when the behaviour changes. If it does not change, set `skip_specs: true` in `.openspec.yaml`.
 2. **Approve.** Show the plan, the risks and the open questions to the owner. Do not write code before the approval.
 3. **Apply.** Work through `tasks.md` and tick a task only after its check passes.
 4. **Archive.** After the review, run `openspec archive <name>`, which moves the delta specs into `openspec/specs/`.
 
-If a spec is unclear or contradicts the request, ask instead of guessing. Validate with `npx @fission-ai/openspec validate --all --strict`.
+If a spec is unclear or contradicts the request, ask instead of guessing. Validate with `openspec validate --all --strict`.
 
 ## Rules that must not be broken
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
