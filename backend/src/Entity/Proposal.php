@@ -87,6 +87,19 @@ final class Proposal
         $this->decidedAt = $now;
     }
 
+    /**
+     * Names the work for the engineer: one message can have several proposals.
+     */
+    public function summary(): string
+    {
+        $name = $this->estimateLine->name ?? $this->description ?? 'робота без опису';
+        if (null === $this->qty) {
+            return $name;
+        }
+
+        return rtrim(\sprintf('%s, %s %s', $name, Decimal::format($this->qty), $this->estimateLine->unit ?? $this->unit));
+    }
+
     private static function alreadyDecided(): RuleViolation
     {
         return new RuleViolation(RuleCode::AlreadyDecided, 'Щодо цієї пропозиції вже є рішення.');

@@ -6,6 +6,7 @@ namespace App\Application\Volume;
 
 use App\Application\EstimateTransaction;
 use App\Enum\ProposalKind;
+use App\Enum\ProposalStatus;
 use App\Repository\ProposalRepository;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
@@ -30,6 +31,9 @@ final readonly class AgreeWithDuplicate
             $proposal = $this->proposals->get($proposalId);
             if (ProposalKind::Duplicate !== $proposal->kind) {
                 throw new RuleViolation(RuleCode::NotDuplicate, 'Ця пропозиція не позначена як дубль.');
+            }
+            if (ProposalStatus::Rejected === $proposal->relatedProposal?->status) {
+                throw new RuleViolation(RuleCode::OriginalRejected, 'Пропозицію, яку повторює цей дубль, відхилено. Зарахуйте роботу або відхиліть і дубль.');
             }
 
             $proposal->confirm($this->clock->now());

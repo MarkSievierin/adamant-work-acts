@@ -8,6 +8,7 @@ use App\Entity\Proposal;
 use App\Enum\ProposalKind;
 use App\Repository\ChatMessageRepository;
 use App\Repository\ProposalRepository;
+use App\Rule\Quantity;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use BcMath\Number;
@@ -35,9 +36,7 @@ final readonly class AddProposal
      */
     public function __invoke(int $chatMessageId, ?int $estimateLineId, Number $qty, ?string $unit = null, ?string $description = null): int
     {
-        if ($qty <= 0) {
-            throw new RuleViolation(RuleCode::InvalidQuantity, 'Кількість має бути більшою за нуль.');
-        }
+        Quantity::assertPositive($qty);
         if (null === $estimateLineId && '' === trim($description ?? '')) {
             throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть рядок кошторису або опис додаткової роботи.');
         }

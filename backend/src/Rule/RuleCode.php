@@ -15,7 +15,9 @@ enum RuleCode: string
     case BelowActs = 'below_acts';
     case OriginalPending = 'original_pending';
     case CorrectionOfCorrection = 'correction_of_correction';
-    case VolumeBelongsToOriginal = 'volume_belongs_to_original';
+    case OriginalConfirmed = 'original_confirmed';
+    case OriginalRejected = 'original_rejected';
+    case NothingToCorrect = 'nothing_to_correct';
     case NotDuplicate = 'not_duplicate';
     case ExtraWorkAccepted = 'extra_work_accepted';
 }

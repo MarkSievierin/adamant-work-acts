@@ -36,4 +36,14 @@ final class Decimal
 
         return $rounded;
     }
+
+    /**
+     * For texts: 25.000 from the database is 25 for the engineer.
+     */
+    public static function format(Number $number): string
+    {
+        $text = (string) $number;
+
+        return str_contains($text, '.') ? rtrim(rtrim($text, '0'), '.') : $text;
+    }
 }

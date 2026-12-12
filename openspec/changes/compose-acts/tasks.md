@@ -14,6 +14,7 @@ Every task starts with the tests of its scenarios.
 ## 3. Concurrency
 - [ ] 3.1 Two processes create an act with the same 20 m; exactly one act exists, and the test fails when the lock is removed
 - [ ] 3.2 One process agrees and another cancels the same act; exactly one succeeds
+- [ ] 3.3 One process creates an act and another rejects or reduces the same volume; confirmed volume never goes below the acts
 
 ## 4. Integration
 - [ ] 4.1 Run the tests and `composer check` through Docker Compose without errors

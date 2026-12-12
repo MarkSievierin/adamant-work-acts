@@ -39,6 +39,7 @@ final readonly class ChangeConfirmedWork
                     null !== $estimateLineId ? $estimate->line($estimateLineId) : $work->estimateLine,
                     $qty ?? $work->qty,
                     $acknowledgedExcess,
+                    replaced: $work,
                 );
             },
         );

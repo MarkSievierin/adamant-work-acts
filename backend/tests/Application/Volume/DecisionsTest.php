@@ -12,6 +12,7 @@ use App\Application\Volume\EditExtraWorkNote;
 use App\Application\Volume\RejectProposal;
 use App\Enum\ProposalKind;
 use App\Rule\RuleCode;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class DecisionsTest extends VolumeTestCase
 {
@@ -38,11 +39,14 @@ final class DecisionsTest extends VolumeTestCase
         $this->assertProposalStatus('rejected', $proposal);
     }
 
-    public function testVolumeInAnActCannotBeRejected(): void
+    #[TestWith(['draft'])]
+    #[TestWith(['sent'])]
+    #[TestWith(['agreed'])]
+    public function testVolumeInAnActCannotBeRejected(string $actStatus): void
     {
         $proposal = $this->proposal('m05', line: 5, qty: '12');
         $this->confirm($proposal);
-        $this->actHolds(5, '10');
+        $this->actHolds(5, '10', $actStatus);
 
         $violation = $this->assertRefused(RuleCode::BelowActs, fn () => $this->service(RejectProposal::class)($proposal));
 
@@ -62,18 +66,40 @@ final class DecisionsTest extends VolumeTestCase
         $this->assertConfirmed(5, '0');
     }
 
-    public function testConfirmedCorrectionIsNotRejectedSeparately(): void
+    public function testCorrectionOfConfirmedWorkIsNotRejected(): void
     {
         $original = $this->proposal('m05', line: 3, qty: '40');
         $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
         $this->confirm($original);
         $this->confirm($correction);
 
-        $this->assertRefused(RuleCode::VolumeBelongsToOriginal, fn () => $this->service(RejectProposal::class)($correction));
-        $this->assertConfirmed(3, '35');
+        $this->assertRefused(RuleCode::OriginalConfirmed, fn () => $this->service(RejectProposal::class)($correction));
 
-        $this->service(RejectProposal::class)($original);
-        $this->assertConfirmed(3, '0');
+        $this->assertConfirmed(3, '35');
+        $this->assertProposalStatus('confirmed', $correction);
+    }
+
+    public function testPendingCorrectionOfConfirmedWorkCanBeRejected(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
+        $this->confirm($original);
+
+        $this->service(RejectProposal::class)($correction);
+
+        $this->assertConfirmed(3, '40');
+    }
+
+    public function testDuplicateOfRejectedWorkIsNotClosed(): void
+    {
+        $panel = $this->proposal('m12', line: 9, qty: '1');
+        $duplicate = $this->proposal('m13', ProposalKind::Duplicate, line: 9, qty: '1', related: $panel);
+        $this->service(RejectProposal::class)($panel);
+
+        $this->assertRefused(RuleCode::OriginalRejected, fn () => $this->service(AgreeWithDuplicate::class)($duplicate));
+
+        $this->confirm($duplicate);
+        $this->assertConfirmed(9, '1');
     }
 
     public function testAgreedDuplicateAddsNoVolume(): void
@@ -141,6 +167,19 @@ final class DecisionsTest extends VolumeTestCase
         $this->assertConfirmed(9, '2');
     }
 
+    public function testMoveAboveTheEstimateNeedsAnAcknowledgement(): void
+    {
+        $this->confirm($this->proposal('m14', line: 3, qty: '150'));
+        $work = $this->confirmedWork($this->proposal('m08', line: 2, qty: '45'));
+
+        $violation = $this->assertRefused(RuleCode::OverEstimate, fn () => $this->change($work, line: 3));
+        self::assertSame('35', $violation->details['over_by']);
+        $this->assertConfirmed(2, '45');
+
+        $this->change($work, line: 3, acknowledgedExcess: '35');
+        $this->assertConfirmed(3, '195');
+    }
+
     public function testRevokedVolumeCannotBeChanged(): void
     {
         $work = $this->confirmedWork($this->proposal('m08', line: 2, qty: '45'));
@@ -177,6 +216,15 @@ final class DecisionsTest extends VolumeTestCase
 
         $this->service(AcceptExtraWork::class)($proposal, unit: 'шт', qty: self::number('3'));
         self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM extra_work'));
+    }
+
+    public function testQuantityOfExtraWorkAndHandMadeProposalIsPositive(): void
+    {
+        $proposal = $this->proposal('m18', ProposalKind::Extra, qty: '3', description: 'Датчики руху', unit: 'шт');
+        $message = $this->message('m18');
+
+        $this->assertRefused(RuleCode::InvalidQuantity, fn () => $this->service(AcceptExtraWork::class)($proposal, qty: self::number('0')));
+        $this->assertRefused(RuleCode::InvalidQuantity, fn () => $this->service(AddProposal::class)($message, $this->lineId(6), self::number('-3')));
     }
 
     public function testEngineerAddsProposalByHand(): void

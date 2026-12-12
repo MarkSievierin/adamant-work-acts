@@ -34,12 +34,18 @@ final readonly class RejectProposal
             if ($this->extraWorks->existsFor($proposal)) {
                 throw new RuleViolation(RuleCode::ExtraWorkAccepted, 'Пропозицію вже прийнято як додаткову роботу.');
             }
-            if (ProposalKind::Correction === $proposal->kind && ProposalStatus::Confirmed === $proposal->status && null === $this->works->activeOf($proposal)) {
-                throw new RuleViolation(RuleCode::VolumeBelongsToOriginal, 'Виправлення вже враховано в початковій пропозиції. Змініть або відхиліть її.');
+            if (ProposalKind::Correction === $proposal->kind
+                && ProposalStatus::Confirmed === $proposal->status
+                && ProposalStatus::Confirmed === $proposal->relatedProposal?->status
+            ) {
+                throw new RuleViolation(RuleCode::OriginalConfirmed, 'Виправлення замінило підтверджений обсяг. Змініть кількість або спочатку відхиліть початкову пропозицію.');
             }
 
-            $this->volumeBook->remove($proposal);
             $proposal->reject($this->clock->now());
+            $work = $this->works->activeOf($proposal);
+            if (null !== $work) {
+                $this->volumeBook->revoke($work);
+            }
         });
     }
 }

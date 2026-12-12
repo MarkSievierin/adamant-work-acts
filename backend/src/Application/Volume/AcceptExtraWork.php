@@ -8,6 +8,7 @@ use App\Application\EstimateTransaction;
 use App\Entity\ExtraWork;
 use App\Repository\ExtraWorkRepository;
 use App\Repository\ProposalRepository;
+use App\Rule\Quantity;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use BcMath\Number;
@@ -44,9 +45,7 @@ final readonly class AcceptExtraWork
                 if ('' === $description || '' === $unit || null === $qty) {
                     throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть опис, одиницю й кількість додаткової роботи.');
                 }
-                if ($qty <= 0) {
-                    throw new RuleViolation(RuleCode::InvalidQuantity, 'Кількість має бути більшою за нуль.');
-                }
+                Quantity::assertPositive($qty);
 
                 $extraWork = new ExtraWork($proposal, $description, $unit, $qty, $note, $this->clock->now());
                 $this->extraWorks->add($extraWork);

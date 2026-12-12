@@ -26,7 +26,7 @@ If a spec is unclear or contradicts the request, ask instead of guessing. Valida
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
 - The server checks every rule. The UI may repeat a check but never replaces it.
 - Every operation that changes volume or act status runs in `EstimateTransaction`. It locks the `estimate` row before anything is read. Pass ids into a use case, not entities loaded earlier.
-- Only `VolumeBook` writes `confirmed_work`, and only `VolumeRepository` calculates available volume.
+- A proposal and its corrections have at most one active volume, the one confirmed last. Only `VolumeBook` writes `confirmed_work`, and only `VolumeRepository` calculates available volume.
 - Money and quantities are `numeric` in the database and `BcMath\Number` in PHP. Never `float`.
 - Invariants that a database constraint can express also get a constraint in the migration.
 - No real requests to the language model in tests.

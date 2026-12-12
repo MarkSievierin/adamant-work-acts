@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Number;
 
 use App\Number\Decimal;
+use BcMath\Number;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class DecimalTest extends TestCase
@@ -29,6 +31,18 @@ final class DecimalTest extends TestCase
         yield 'price' => ['16.87', Decimal::MONEY_SCALE, '16.87'];
         yield 'zeros after the allowed places' => ['16.8700', Decimal::MONEY_SCALE, '16.87'];
         yield 'negative' => ['-5', Decimal::QTY_SCALE, '-5'];
+    }
+
+    /**
+     * @param numeric-string $value
+     */
+    #[TestWith(['25.000', '25'])]
+    #[TestWith(['38.500', '38.5'])]
+    #[TestWith(['100', '100'])]
+    #[TestWith(['0.000', '0'])]
+    public function testFormatsWithoutTrailingZeros(string $value, string $expected): void
+    {
+        self::assertSame($expected, Decimal::format(new Number($value)));
     }
 
     #[DataProvider('provideInvalidNumbers')]

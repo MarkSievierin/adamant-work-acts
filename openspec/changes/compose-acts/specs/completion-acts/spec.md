@@ -7,6 +7,14 @@ The system SHALL refuse an act when any of its lines is invalid, and SHALL NOT c
 - **WHEN** an act takes 10 m of line 1 with 35 m available and 61 m of line 2 with 60 m available
 - **THEN** no act is created, and the server names line 2 and the available 60 m
 
+#### Scenario: The same line twice
+- **WHEN** 20 m of line 1 are available and the act lists line 1 twice with 20 m each
+- **THEN** no act is created, and the server names line 1
+
+#### Scenario: Period backwards
+- **WHEN** the period ends before it starts
+- **THEN** no act is created
+
 #### Scenario: Nothing is taken
 - **WHEN** the engineer takes nothing from any line
 - **THEN** no act is created

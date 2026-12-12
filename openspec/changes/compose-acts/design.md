@@ -19,6 +19,8 @@
 
 **The transitions are in `ActStatus`.** One method lists them, so a new rule changes one place.
 
+**`line_no` of an act line is its position in the act, from 1, as in the example of the customer.** The link to the estimate line is kept separately.
+
 **The number is `COALESCE(MAX(number), 0) + 1` under the lock of the estimate.**
 
 **The test of simultaneous acts uses two real processes.** Both wait for the same lock and are released together. Two connections inside one PHP process cannot wait at the same time, so they would not prove anything.

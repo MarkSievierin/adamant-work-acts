@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Volume;
 
+use App\Application\Volume\AcceptExtraWork;
+use App\Application\Volume\AgreeWithDuplicate;
 use App\Application\Volume\RejectProposal;
 use App\Enum\ProposalKind;
 use App\Rule\RuleCode;
@@ -53,6 +55,7 @@ final class ConfirmProposalTest extends VolumeTestCase
         $violation = $this->assertRefused(RuleCode::OverEstimate, fn () => $this->confirm($proposal));
         self::assertSame('25', $violation->details['over_by']);
         $this->assertRefused(RuleCode::OverEstimate, fn () => $this->confirm($proposal, acknowledgedExcess: '24'));
+        $this->assertRefused(RuleCode::OverEstimate, fn () => $this->confirm($proposal, acknowledgedExcess: '26'));
         $this->assertConfirmed(3, '35');
         $this->assertProposalStatus('pending', $proposal);
 
@@ -126,7 +129,8 @@ final class ConfirmProposalTest extends VolumeTestCase
 
         $violation = $this->assertRefused(RuleCode::OriginalPending, fn () => $this->confirm($correction));
 
-        self::assertSame('m05', $violation->details['message']);
+        self::assertSame(['message' => 'm05', 'proposal_id' => $original], $violation->details);
+        self::assertStringContainsString('Прокладання кабелю 3×2,5 у штробі, 40 м', $violation->getMessage());
         $this->assertConfirmed(3, '0');
     }
 
@@ -141,6 +145,104 @@ final class ConfirmProposalTest extends VolumeTestCase
         $this->assertConfirmed(3, '35');
         $this->assertRefused(RuleCode::AlreadyDecided, fn () => $this->confirm($original));
         $this->assertConfirmed(3, '35');
+    }
+
+    public function testRejectingTheOriginalKeepsTheCorrectedVolume(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $correction = $this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original);
+        $this->confirm($original);
+        $this->confirm($correction);
+
+        $this->service(RejectProposal::class)($original);
+
+        $this->assertConfirmed(3, '35');
+        $this->service(RejectProposal::class)($correction);
+        $this->assertConfirmed(3, '0');
+    }
+
+    public function testSecondCorrectionOfRejectedOriginalReplacesTheFirstOne(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $this->service(RejectProposal::class)($original);
+        $this->confirm($this->proposal('m11', ProposalKind::Correction, line: 3, qty: '35', related: $original));
+
+        $this->confirm($this->proposal('m12', ProposalKind::Correction, line: 3, qty: '36', related: $original));
+
+        $this->assertConfirmed(3, '36');
+    }
+
+    public function testCorrectionWithoutLineOfRejectedOriginalTakesItsLine(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $this->service(RejectProposal::class)($original);
+
+        $this->confirm($this->proposal('m11', ProposalKind::Correction, qty: '35', related: $original));
+
+        $this->assertConfirmed(3, '35');
+    }
+
+    public function testCorrectionMovesTheVolumeToAnotherLine(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $this->confirm($original);
+
+        $this->confirm($this->proposal('m11', ProposalKind::Correction, line: 2, qty: '40', related: $original));
+
+        $this->assertConfirmed(3, '0');
+        $this->assertConfirmed(2, '40');
+    }
+
+    public function testCorrectionsOfDifferentWorksOfOneMessageAreSeparate(): void
+    {
+        $cable = $this->proposal('m05', line: 3, qty: '40');
+        $boxes = $this->proposal('m05', line: 5, qty: '12');
+        $this->confirm($cable);
+        $this->confirm($boxes);
+
+        $this->confirm($this->proposal('m11', ProposalKind::Correction, qty: '35', related: $cable));
+
+        $this->assertConfirmed(3, '35');
+        $this->assertConfirmed(5, '12');
+    }
+
+    public function testCorrectionDoesNotTouchDuplicateCountedAsVolume(): void
+    {
+        $original = $this->proposal('m05', line: 5, qty: '12');
+        $this->confirm($original);
+        $this->confirm($this->proposal('m15', ProposalKind::Duplicate, line: 5, qty: '12', related: $original));
+
+        $this->confirm($this->proposal('m16', ProposalKind::Correction, qty: '10', related: $original));
+
+        $this->assertConfirmed(5, '22');
+    }
+
+    public function testCorrectionOfAgreedDuplicateIsRefused(): void
+    {
+        $original = $this->proposal('m05', line: 3, qty: '40');
+        $this->confirm($original);
+        $duplicate = $this->proposal('m15', ProposalKind::Duplicate, line: 3, qty: '40', related: $original);
+        $this->service(AgreeWithDuplicate::class)($duplicate);
+
+        $this->assertRefused(
+            RuleCode::NothingToCorrect,
+            fn () => $this->confirm($this->proposal('m16', ProposalKind::Correction, line: 3, qty: '35', related: $duplicate)),
+        );
+
+        $this->assertConfirmed(3, '40');
+    }
+
+    public function testCorrectionOfAcceptedExtraWorkIsRefused(): void
+    {
+        $extra = $this->proposal('m18', ProposalKind::Extra, qty: '3', description: 'Датчики руху', unit: 'шт');
+        $this->service(AcceptExtraWork::class)($extra);
+
+        $this->assertRefused(
+            RuleCode::NothingToCorrect,
+            fn () => $this->confirm($this->proposal('m19', ProposalKind::Correction, qty: '4', related: $extra), line: 6),
+        );
+
+        $this->assertConfirmed(6, '0');
     }
 
     public function testSecondCorrectionReplacesTheFirstOne(): void

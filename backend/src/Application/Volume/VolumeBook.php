@@ -7,8 +7,10 @@ namespace App\Application\Volume;
 use App\Entity\ConfirmedWork;
 use App\Entity\EstimateLine;
 use App\Entity\Proposal;
+use App\Number\Decimal;
 use App\Repository\ConfirmedWorkRepository;
 use App\Repository\VolumeRepository;
+use App\Rule\Quantity;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use BcMath\Number;
@@ -27,27 +29,19 @@ final readonly class VolumeBook
     }
 
     /**
-     * Sets the volume of the proposal: adds it, or replaces what was confirmed before.
-     *
-     * @param Number|null $acknowledgedExcess the excess over the estimate that the engineer has seen and accepted
+     * @param Number|null        $acknowledgedExcess the excess over the estimate that the engineer has seen and accepted
+     * @param ConfirmedWork|null $replaced           the earlier volume that this one replaces
      */
-    public function set(Proposal $owner, EstimateLine $line, Number $qty, ?Number $acknowledgedExcess): void
+    public function set(Proposal $proposal, EstimateLine $line, Number $qty, ?Number $acknowledgedExcess, ?ConfirmedWork $replaced = null): void
     {
-        if ($qty <= 0) {
-            throw new RuleViolation(RuleCode::InvalidQuantity, 'Кількість має бути більшою за нуль.');
-        }
+        Quantity::assertPositive($qty);
 
         $volume = $this->volumes->ofLine($line);
-        $previous = $this->works->activeOf($owner);
         $confirmed = $volume->confirmed + $qty;
-
-        if (null !== $previous) {
-            if ($previous->estimateLine === $line) {
-                $confirmed -= $previous->qty;
-            } else {
-                $previousVolume = $this->volumes->ofLine($previous->estimateLine);
-                self::assertCoversActs($previous->estimateLine, $previousVolume->confirmed - $previous->qty, $previousVolume->inActs);
-            }
+        if ($replaced?->estimateLine === $line) {
+            $confirmed -= $replaced->qty;
+        } elseif (null !== $replaced) {
+            $this->assertCanBeTaken($replaced);
         }
         self::assertCoversActs($line, $confirmed, $volume->inActs);
 
@@ -55,49 +49,40 @@ final readonly class VolumeBook
         if ($excess <= 0) {
             $excess = null;
         } elseif (null === $acknowledgedExcess || 0 !== $excess->compare($acknowledgedExcess)) {
+            $overBy = Decimal::format($excess);
             throw new RuleViolation(
                 RuleCode::OverEstimate,
-                \sprintf('Рядок %d: понад кошторис на %s %s. Підтвердьте перевищення.', $line->lineNo, self::format($excess), $line->unit),
-                ['line_no' => $line->lineNo, 'over_by' => self::format($excess)],
+                \sprintf('Рядок %d: понад кошторис на %s %s. Підтвердьте перевищення.', $line->lineNo, $overBy, $line->unit),
+                ['line_no' => $line->lineNo, 'over_by' => $overBy],
             );
         }
 
         $now = $this->clock->now();
-        $previous?->revoke($now);
-        $this->works->add(new ConfirmedWork($owner, $line, $qty, $excess, $now));
+        $replaced?->revoke($now);
+        $this->works->add(new ConfirmedWork($proposal, $line, $qty, $excess, $now));
     }
 
-    public function remove(Proposal $owner): void
+    public function revoke(ConfirmedWork $work): void
     {
-        $work = $this->works->activeOf($owner);
-        if (null === $work) {
-            return;
-        }
+        $this->assertCanBeTaken($work);
+        $work->revoke($this->clock->now());
+    }
 
+    private function assertCanBeTaken(ConfirmedWork $work): void
+    {
         $volume = $this->volumes->ofLine($work->estimateLine);
         self::assertCoversActs($work->estimateLine, $volume->confirmed - $work->qty, $volume->inActs);
-
-        $work->revoke($this->clock->now());
     }
 
     private static function assertCoversActs(EstimateLine $line, Number $confirmed, Number $inActs): void
     {
         if ($confirmed < $inActs) {
+            $held = Decimal::format($inActs);
             throw new RuleViolation(
                 RuleCode::BelowActs,
-                \sprintf('Рядок %d: в актах уже %s %s, підтвердженого не може стати менше.', $line->lineNo, self::format($inActs), $line->unit),
-                ['line_no' => $line->lineNo, 'in_acts' => self::format($inActs)],
+                \sprintf('Рядок %d: в актах уже %s %s, підтвердженого не може стати менше.', $line->lineNo, $held, $line->unit),
+                ['line_no' => $line->lineNo, 'in_acts' => $held],
             );
         }
-    }
-
-    /**
-     * 25.000 from the database is 25 for the engineer.
-     */
-    private static function format(Number $number): string
-    {
-        $text = (string) $number;
-
-        return str_contains($text, '.') ? rtrim(rtrim($text, '0'), '.') : $text;
     }
 }

@@ -114,6 +114,8 @@ abstract class VolumeTestCase extends DatabaseTestCase
             'number' => 1 + (int) $this->connection->fetchOne('SELECT count(*) FROM act'),
             'date_from' => '2026-11-30', 'date_to' => '2026-12-07', 'status' => $status, 'vat_rate' => '0.20',
             'total_without_vat' => '0', 'vat' => '0', 'total_with_vat' => '0', 'created_at' => self::NOW,
+            'sent_at' => \in_array($status, ['sent', 'agreed'], true) ? self::NOW : null,
+            'agreed_at' => 'agreed' === $status ? self::NOW : null,
             'cancelled_at' => 'cancelled' === $status ? self::NOW : null,
         ]);
         $this->connection->insert('act_line', [

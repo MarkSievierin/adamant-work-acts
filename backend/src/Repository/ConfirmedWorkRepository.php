@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\ConfirmedWork;
 use App\Entity\Proposal;
+use App\Enum\ProposalKind;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,13 +41,29 @@ final readonly class ConfirmedWorkRepository
     }
 
     /**
-     * Flushes what was revoked before: Doctrine runs inserts before updates,
-     * and the unique index on active rows would reject the new row.
+     * The volume of the proposal or of any correction of it. The group has at most one.
+     */
+    public function activeInGroupOf(Proposal $original): ?ConfirmedWork
+    {
+        /* @var ConfirmedWork|null */
+        return $this->entityManager->createQuery(
+            'SELECT work FROM App\Entity\ConfirmedWork work JOIN work.proposal proposal
+            WHERE work.revokedAt IS NULL AND (proposal = :original OR (proposal.relatedProposal = :original AND proposal.kind = :correction))',
+        )
+            ->setParameter('original', $original)
+            ->setParameter('correction', ProposalKind::Correction)
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * The first flush saves a revocation: Doctrine runs inserts before updates, and the unique index
+     * on active rows would reject the new row. The second one lets the next sums see the new row.
      */
     public function add(ConfirmedWork $work): void
     {
         $this->entityManager->flush();
         $this->entityManager->persist($work);
+        $this->entityManager->flush();
     }
 
     private static function notFound(): RuleViolation

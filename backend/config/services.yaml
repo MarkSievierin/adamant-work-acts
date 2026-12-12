@@ -32,3 +32,6 @@ when@test:
         # Use cases without a caller would be removed from the container, and tests could not get them.
         App\Application\:
             resource: '../src/Application/'
+        App\Repository\:
+            resource: '../src/Repository/'
+            exclude: '../src/Repository/LineVolume.php'

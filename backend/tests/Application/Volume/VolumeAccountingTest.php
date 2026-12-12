@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Application\Volume;
 
 use App\Application\EstimateTransaction;
+use App\Application\Volume\AddProposal;
+use App\Application\Volume\VolumeBook;
 use App\Entity\Estimate;
+use App\Repository\ProposalRepository;
 use App\Repository\VolumeRepository;
+use App\Rule\RuleCode;
+use BcMath\Number;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class VolumeAccountingTest extends VolumeTestCase
@@ -15,7 +20,8 @@ final class VolumeAccountingTest extends VolumeTestCase
     {
         $this->confirm($this->proposal('m02', line: 15, qty: '70'));
         $this->confirm($this->proposal('m03', line: 15, qty: '50'));
-        $this->actHolds(15, '60');
+        $this->actHolds(15, '50', 'agreed');
+        $this->actHolds(15, '10', 'sent');
         $this->actHolds(15, '25.5');
         $this->actHolds(15, '15', 'cancelled');
 
@@ -48,6 +54,42 @@ final class VolumeAccountingTest extends VolumeTestCase
         );
 
         self::assertSame(0, $price->compare('48.00'));
+    }
+
+    public function testRefusedOperationIsNotSavedByTheNextOne(): void
+    {
+        $this->confirm($this->proposal('m05', line: 3, qty: '35'));
+        $tooMuch = $this->proposal('m14', line: 3, qty: '150');
+        $this->assertRefused(RuleCode::OverEstimate, fn () => $this->confirm($tooMuch));
+
+        $this->service(AddProposal::class)($this->message('m06'), $this->lineId(8), self::number('2'));
+
+        $this->assertProposalStatus('pending', $tooMuch);
+    }
+
+    public function testSecondWriteInOneOperationSeesTheFirstOne(): void
+    {
+        $first = $this->proposal('m05', line: 3, qty: '100');
+        $second = $this->proposal('m14', line: 3, qty: '100');
+
+        $this->assertRefused(RuleCode::OverEstimate, fn () => $this->service(EstimateTransaction::class)->run(
+            $this->estimateId(),
+            function (Estimate $estimate) use ($first, $second): void {
+                $proposals = $this->service(ProposalRepository::class);
+                $volumeBook = $this->service(VolumeBook::class);
+                $volumeBook->set($proposals->get($first), $estimate->line($this->lineId(3)), new Number(100), null);
+                $volumeBook->set($proposals->get($second), $estimate->line($this->lineId(3)), new Number(100), null);
+            },
+        ));
+    }
+
+    public function testOperationsCannotBeNested(): void
+    {
+        $transaction = $this->service(EstimateTransaction::class);
+
+        $this->expectException(\LogicException::class);
+
+        $transaction->run($this->estimateId(), fn () => $transaction->run($this->estimateId(), static fn () => null));
     }
 
     public function testFailedOperationLeavesNothingBehind(): void
