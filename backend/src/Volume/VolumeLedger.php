@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Application\Volume;
+namespace App\Volume;
 
 use App\Entity\ConfirmedWork;
 use App\Entity\EstimateLine;
@@ -19,7 +19,7 @@ use Psr\Clock\ClockInterface;
 /**
  * The only writer of confirmed volume. It must be called inside EstimateTransaction.
  */
-final readonly class VolumeBook
+final readonly class VolumeLedger
 {
     public function __construct(
         private VolumeRepository $volumes,

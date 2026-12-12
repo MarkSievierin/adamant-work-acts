@@ -9,6 +9,7 @@ use App\Entity\Estimate;
 use App\Repository\ConfirmedWorkRepository;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
+use App\Volume\VolumeLedger;
 use BcMath\Number;
 
 final readonly class ChangeConfirmedWork
@@ -16,7 +17,7 @@ final readonly class ChangeConfirmedWork
     public function __construct(
         private EstimateTransaction $transaction,
         private ConfirmedWorkRepository $works,
-        private VolumeBook $volumeBook,
+        private VolumeLedger $volumeLedger,
     ) {
     }
 
@@ -34,7 +35,7 @@ final readonly class ChangeConfirmedWork
                     throw new RuleViolation(RuleCode::AlreadyRevoked, 'Цей обсяг уже змінено. Оновіть сторінку.');
                 }
 
-                $this->volumeBook->set(
+                $this->volumeLedger->set(
                     $work->proposal,
                     null !== $estimateLineId ? $estimate->line($estimateLineId) : $work->estimateLine,
                     $qty ?? $work->qty,

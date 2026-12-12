@@ -10,6 +10,7 @@ use App\Repository\ExtraWorkRepository;
 use App\Repository\ProposalRepository;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
+use App\Volume\VolumeLedger;
 use Psr\Clock\ClockInterface;
 
 final readonly class RejectProposal
@@ -19,7 +20,7 @@ final readonly class RejectProposal
         private ProposalRepository $proposals,
         private ConfirmedWorkRepository $works,
         private ExtraWorkRepository $extraWorks,
-        private VolumeBook $volumeBook,
+        private VolumeLedger $volumeLedger,
         private ClockInterface $clock,
     ) {
     }
@@ -43,7 +44,7 @@ final readonly class RejectProposal
 
             $proposal->reject($this->clock->now());
             if (null !== $work) {
-                $this->volumeBook->revoke($work);
+                $this->volumeLedger->revoke($work);
             }
         });
     }

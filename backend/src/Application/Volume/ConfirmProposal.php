@@ -15,6 +15,7 @@ use App\Repository\ConfirmedWorkRepository;
 use App\Repository\ProposalRepository;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
+use App\Volume\VolumeLedger;
 use BcMath\Number;
 use Psr\Clock\ClockInterface;
 
@@ -28,7 +29,7 @@ final readonly class ConfirmProposal
         private EstimateTransaction $transaction,
         private ProposalRepository $proposals,
         private ConfirmedWorkRepository $works,
-        private VolumeBook $volumeBook,
+        private VolumeLedger $volumeLedger,
         private ClockInterface $clock,
     ) {
     }
@@ -54,7 +55,7 @@ final readonly class ConfirmProposal
                     throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть рядок кошторису й кількість.');
                 }
 
-                $this->volumeBook->set($proposal, $line, $qty, $acknowledgedExcess, $replaced);
+                $this->volumeLedger->set($proposal, $line, $qty, $acknowledgedExcess, $replaced);
             },
         );
     }

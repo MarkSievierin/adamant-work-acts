@@ -6,11 +6,11 @@ namespace App\Tests\Application\Volume;
 
 use App\Application\EstimateTransaction;
 use App\Application\Volume\AddProposal;
-use App\Application\Volume\VolumeBook;
 use App\Entity\Estimate;
 use App\Repository\ProposalRepository;
 use App\Repository\VolumeRepository;
 use App\Rule\RuleCode;
+use App\Volume\VolumeLedger;
 use BcMath\Number;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -76,9 +76,9 @@ final class VolumeAccountingTest extends VolumeTestCase
             $this->estimateId(),
             function (Estimate $estimate) use ($first, $second): void {
                 $proposals = $this->service(ProposalRepository::class);
-                $volumeBook = $this->service(VolumeBook::class);
-                $volumeBook->set($proposals->get($first), $estimate->line($this->lineId(3)), new Number(100), null);
-                $volumeBook->set($proposals->get($second), $estimate->line($this->lineId(3)), new Number(100), null);
+                $volumeLedger = $this->service(VolumeLedger::class);
+                $volumeLedger->set($proposals->get($first), $estimate->line($this->lineId(3)), new Number(100), null);
+                $volumeLedger->set($proposals->get($second), $estimate->line($this->lineId(3)), new Number(100), null);
             },
         ));
     }

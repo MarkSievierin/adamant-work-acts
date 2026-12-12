@@ -34,4 +34,6 @@ when@test:
             resource: '../src/Application/'
         App\Repository\:
             resource: '../src/Repository/'
-            exclude: '../src/Repository/LineVolume.php'
+        App\Volume\:
+            resource: '../src/Volume/'
+            exclude: '../src/Volume/LineVolume.php'
