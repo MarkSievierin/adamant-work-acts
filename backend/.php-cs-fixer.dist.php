@@ -12,6 +12,8 @@ $finder = (new PhpCsFixer\Finder())
 return (new PhpCsFixer\Config())
     ->setRules([
         '@Symfony' => true,
+        // Long messages for the engineer are unreadable on one line.
+        'single_line_throw' => false,
     ])
     ->setFinder($finder)
 ;

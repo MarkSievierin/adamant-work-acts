@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Volume;
+
+use App\Application\EstimateTransaction;
+use App\Entity\Estimate;
+use App\Repository\ConfirmedWorkRepository;
+use App\Rule\RuleCode;
+use App\Rule\RuleViolation;
+use BcMath\Number;
+
+final readonly class ChangeConfirmedWork
+{
+    public function __construct(
+        private EstimateTransaction $transaction,
+        private ConfirmedWorkRepository $works,
+        private VolumeBook $volumeBook,
+    ) {
+    }
+
+    /**
+     * @param int|null    $estimateLineId null to keep the line
+     * @param Number|null $qty            null to keep the quantity
+     */
+    public function __invoke(int $confirmedWorkId, ?int $estimateLineId = null, ?Number $qty = null, ?Number $acknowledgedExcess = null): void
+    {
+        $this->transaction->run(
+            $this->works->estimateIdOf($confirmedWorkId),
+            function (Estimate $estimate) use ($confirmedWorkId, $estimateLineId, $qty, $acknowledgedExcess): void {
+                $work = $this->works->get($confirmedWorkId);
+                if (null !== $work->revokedAt) {
+                    throw new RuleViolation(RuleCode::AlreadyRevoked, 'Цей обсяг уже змінено. Оновіть сторінку.');
+                }
+
+                $this->volumeBook->set(
+                    $work->proposal,
+                    null !== $estimateLineId ? $estimate->line($estimateLineId) : $work->estimateLine,
+                    $qty ?? $work->qty,
+                    $acknowledgedExcess,
+                );
+            },
+        );
+    }
+}

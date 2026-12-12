@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Application\Volume;
+
+use App\Application\EstimateTransaction;
+use App\Entity\Estimate;
+use App\Repository\VolumeRepository;
+use Doctrine\ORM\EntityManagerInterface;
+
+final class VolumeAccountingTest extends VolumeTestCase
+{
+    public function testAvailableIsConfirmedWithoutActsThatAreNotCancelled(): void
+    {
+        $this->confirm($this->proposal('m02', line: 15, qty: '70'));
+        $this->confirm($this->proposal('m03', line: 15, qty: '50'));
+        $this->actHolds(15, '60');
+        $this->actHolds(15, '25.5');
+        $this->actHolds(15, '15', 'cancelled');
+
+        $volume = $this->service(VolumeRepository::class)->ofEstimate($this->estimateId())[$this->lineId(15)];
+
+        self::assertSame(0, $volume->planned->compare('150'));
+        self::assertSame(0, $volume->confirmed->compare('120'));
+        self::assertSame(0, $volume->inActs->compare('85.5'));
+        self::assertSame(0, $volume->available->compare('34.5'));
+    }
+
+    public function testLineWithoutWorkHasZeroVolume(): void
+    {
+        $volumes = $this->service(VolumeRepository::class)->ofEstimate($this->estimateId());
+
+        self::assertCount(15, $volumes);
+        self::assertSame(0, $volumes[$this->lineId(12)]->available->compare('0'));
+    }
+
+    public function testOperationSeesDataChangedAfterItWasLoaded(): void
+    {
+        $estimate = $this->service(EntityManagerInterface::class)->find(Estimate::class, $this->estimateId());
+        self::assertNotNull($estimate);
+        self::assertSame(0, $estimate->line($this->lineId(6))->price->compare('45.19'));
+        $this->connection->executeStatement('UPDATE estimate_line SET price = 48.00 WHERE line_no = 6');
+
+        $price = $this->service(EstimateTransaction::class)->run(
+            $this->estimateId(),
+            fn (Estimate $locked) => $locked->line($this->lineId(6))->price,
+        );
+
+        self::assertSame(0, $price->compare('48.00'));
+    }
+
+    public function testFailedOperationLeavesNothingBehind(): void
+    {
+        $this->confirm($this->proposal('m05', line: 3, qty: '35'));
+
+        $error = new \RuntimeException('Something broke');
+        try {
+            $this->service(EstimateTransaction::class)->run($this->estimateId(), function () use ($error): void {
+                $this->connection->executeStatement('DELETE FROM confirmed_work');
+                throw $error;
+            });
+        } catch (\RuntimeException $caught) {
+            self::assertSame($error, $caught);
+        }
+
+        $this->assertConfirmed(3, '35');
+    }
+}

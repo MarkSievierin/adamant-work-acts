@@ -7,6 +7,8 @@ namespace App\Entity;
 use App\Enum\ProposalKind;
 use App\Enum\ProposalStatus;
 use App\Number\Decimal;
+use App\Rule\RuleCode;
+use App\Rule\RuleViolation;
 use BcMath\Number;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -60,5 +62,33 @@ final class Proposal
         #[ORM\ManyToOne]
         public private(set) ?self $relatedProposal = null,
     ) {
+    }
+
+    public function confirm(\DateTimeImmutable $now): void
+    {
+        if (ProposalStatus::Pending !== $this->status) {
+            throw self::alreadyDecided();
+        }
+
+        $this->status = ProposalStatus::Confirmed;
+        $this->decidedAt = $now;
+    }
+
+    /**
+     * A confirmed proposal can be rejected too. A rejection is final.
+     */
+    public function reject(\DateTimeImmutable $now): void
+    {
+        if (ProposalStatus::Rejected === $this->status) {
+            throw self::alreadyDecided();
+        }
+
+        $this->status = ProposalStatus::Rejected;
+        $this->decidedAt = $now;
+    }
+
+    private static function alreadyDecided(): RuleViolation
+    {
+        return new RuleViolation(RuleCode::AlreadyDecided, 'Щодо цієї пропозиції вже є рішення.');
     }
 }

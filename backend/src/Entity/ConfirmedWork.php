@@ -12,9 +12,6 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * Volume that the engineer confirmed. A change revokes the row and adds a new one,
  * so the history stays and one proposal has at most one active row.
- *
- * Flush the revocation before adding the new row: Doctrine runs inserts before updates,
- * and the unique index on active rows would reject the insert.
  */
 #[ORM\Entity]
 #[ORM\UniqueConstraint(name: 'uniq_confirmed_work_active_proposal', columns: ['proposal_id'], options: ['where' => '(revoked_at IS NULL)'])]
@@ -45,5 +42,10 @@ final class ConfirmedWork
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
         public private(set) \DateTimeImmutable $confirmedAt,
     ) {
+    }
+
+    public function revoke(\DateTimeImmutable $now): void
+    {
+        $this->revokedAt = $now;
     }
 }

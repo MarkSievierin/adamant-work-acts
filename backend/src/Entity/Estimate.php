@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Number\Decimal;
+use App\Rule\RuleCode;
+use App\Rule\RuleViolation;
 use BcMath\Number;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -43,5 +45,11 @@ final class Estimate
     public function addLine(int $lineNo, string $name, string $unit, Number $qty, Number $price): void
     {
         $this->lines->add(new EstimateLine($this, $lineNo, $name, $unit, $qty, $price));
+    }
+
+    public function line(int $id): EstimateLine
+    {
+        return $this->lines->findFirst(static fn (int $key, EstimateLine $line) => $line->id === $id)
+            ?? throw new RuleViolation(RuleCode::NotFound, 'У кошторисі немає такого рядка.');
     }
 }

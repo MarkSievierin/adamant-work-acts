@@ -25,7 +25,8 @@ If a spec is unclear or contradicts the request, ask instead of guessing. Valida
 ## Rules that must not be broken
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
 - The server checks every rule. The UI may repeat a check but never replaces it.
-- Every operation that changes volume or act status runs in a transaction and first locks the `estimate` row (`SELECT … FOR UPDATE`), before it reads any sums.
+- Every operation that changes volume or act status runs in `EstimateTransaction`. It locks the `estimate` row before anything is read. Pass ids into a use case, not entities loaded earlier.
+- Only `VolumeBook` writes `confirmed_work`, and only `VolumeRepository` calculates available volume.
 - Money and quantities are `numeric` in the database and `BcMath\Number` in PHP. Never `float`.
 - Invariants that a database constraint can express also get a constraint in the migration.
 - No real requests to the language model in tests.
@@ -47,6 +48,7 @@ Test-first where a rule is at stake, without dogma.
   - `Application`: use cases. They own the transaction and call `flush()`.
   - `Entity`, `Enum`: the domain and its rules.
   - `Repository`: queries and locks. No interfaces: there is one implementation.
+  - `Rule`: `RuleViolation` is a refusal with a code and a text in Ukrainian for the engineer.
   - `Number`: `Decimal::parse` is the only entry for numbers from files, requests and the model.
 - `frontend/`: React, TypeScript, Vite. Simple tables; UI texts are in Ukrainian.
 - `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP.
