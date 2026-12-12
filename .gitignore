@@ -1,0 +1,16 @@
+# Secrets and local settings
+.env
+.env.local
+.env.*.local
+
+# Dependencies and build output
+vendor/
+node_modules/
+dist/
+var/
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
