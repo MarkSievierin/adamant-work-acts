@@ -28,13 +28,6 @@ final class Estimate
     #[ORM\OrderBy(['lineNo' => 'ASC'])]
     public private(set) Collection $lines;
 
-    /**
-     * A counter and not MAX(number) + 1: it is read under the lock of this row,
-     * and the number of a cancelled act is never given again.
-     */
-    #[ORM\Column(options: ['default' => 1])]
-    public private(set) int $nextActNumber = 1;
-
     public function __construct(
         #[ORM\Column(length: 255)]
         public private(set) string $objectName,

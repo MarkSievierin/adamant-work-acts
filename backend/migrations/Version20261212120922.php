@@ -26,9 +26,7 @@ final class Version20261212120922 extends AbstractMigration
                 object_name VARCHAR(255) NOT NULL,
                 currency VARCHAR(3) NOT NULL,
                 vat_rate NUMERIC(5, 4) NOT NULL,
-                next_act_number INT DEFAULT 1 NOT NULL,
-                CONSTRAINT chk_estimate_vat_rate CHECK (vat_rate >= 0),
-                CONSTRAINT chk_estimate_next_act_number CHECK (next_act_number > 0)
+                CONSTRAINT chk_estimate_vat_rate CHECK (vat_rate >= 0)
             )
             SQL);
         $this->addSql('CREATE UNIQUE INDEX uniq_estimate_object_name ON estimate (object_name)');
@@ -184,6 +182,9 @@ final class Version20261212120922 extends AbstractMigration
                 sent_at TIMESTAMP(0) WITH TIME ZONE DEFAULT NULL,
                 agreed_at TIMESTAMP(0) WITH TIME ZONE DEFAULT NULL,
                 cancelled_at TIMESTAMP(0) WITH TIME ZONE DEFAULT NULL,
+                CONSTRAINT chk_act_number CHECK (number > 0),
+                CONSTRAINT chk_act_vat_rate CHECK (vat_rate >= 0),
+                CONSTRAINT chk_act_total_without_vat CHECK (total_without_vat >= 0),
                 CONSTRAINT chk_act_period CHECK (date_from <= date_to),
                 CONSTRAINT chk_act_status CHECK (status IN ('draft', 'sent', 'agreed', 'cancelled')),
                 CONSTRAINT chk_act_status_times CHECK (

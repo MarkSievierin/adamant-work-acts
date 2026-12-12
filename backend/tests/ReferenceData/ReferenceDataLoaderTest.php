@@ -6,6 +6,7 @@ namespace App\Tests\ReferenceData;
 
 use App\ReferenceData\ReferenceDataLoader;
 use App\Tests\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ReferenceDataLoaderTest extends DatabaseTestCase
 {
@@ -44,6 +45,35 @@ final class ReferenceDataLoaderTest extends DatabaseTestCase
         $this->loader->loadEstimate('{"object":"Test","currency":"UAH","vat_rate":"0.20","lines":[{"id":1,"name":"Cable","unit":"m","qty":12.505,"price":"1.10"}]}');
 
         self::assertSame('12.505', $this->connection->fetchOne('SELECT qty FROM estimate_line'));
+    }
+
+    #[DataProvider('provideInvalidEstimates')]
+    public function testRefusesAnInvalidEstimate(string $json, string $message): void
+    {
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->loader->loadEstimate($json);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideInvalidEstimates(): iterable
+    {
+        $estimate = static fn (string $vatRate, string $qty, string $price): string => \sprintf(
+            '{"object":"Test","currency":"UAH","vat_rate":"%s","lines":[{"id":1,"name":"Cable","unit":"m","qty":%s,"price":"%s"}]}',
+            $vatRate,
+            $qty,
+            $price,
+        );
+
+        yield 'no lines' => ['{"object":"Test","currency":"UAH","vat_rate":"0.20"}', 'no lines'];
+        yield 'empty lines' => ['{"object":"Test","currency":"UAH","vat_rate":"0.20","lines":[]}', 'no lines'];
+        yield 'price with 3 decimal places' => [$estimate('0.20', '1', '38.475'), '38.475'];
+        yield 'quantity with 4 decimal places' => [$estimate('0.20', '1.2345', '1'), '1.2345'];
+        yield 'VAT rate with 5 decimal places' => [$estimate('0.20001', '1', '1'), '0.20001'];
+        yield 'price that is not a number' => [$estimate('0.20', '1', 'free'), 'free'];
     }
 
     public function testRepeatedLoadUpdatesChatMembers(): void
