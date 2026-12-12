@@ -60,6 +60,7 @@
         ],
         "check": [
             "php-cs-fixer fix --dry-run --diff",
+            "@php bin/console cache:warmup --env=test --quiet",
             "phpstan analyse --no-progress --memory-limit=512M"
         ]
     },

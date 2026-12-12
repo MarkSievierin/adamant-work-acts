@@ -1,4 +1,7 @@
 parameters:
+    # Written by the cache warmup in `composer check`.
+    symfony:
+        containerXmlPath: var/cache/test/App_KernelTestDebugContainer.xml
     level: 8
     paths:
         - src

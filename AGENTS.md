@@ -11,16 +11,34 @@ The main risk is money: volume that is lost, or volume that is billed twice. Whe
 - `volume-confirmation`: decisions of the engineer, excess over the estimate.
 - `completion-acts`: acts, statuses, numbers, prices and VAT.
 
-A change of behaviour starts with the spec. Each scenario has a test. If a spec is unclear or contradicts the request, ask instead of guessing.
+The specs may be ahead of the code: they were agreed for the whole MVP before the implementation. Each scenario gets a test together with its code.
+
+## Workflow
+Every stage is an OpenSpec change in `openspec/changes/<name>/`:
+1. **Propose.** Write `proposal.md`, `design.md` with decisions and risks, `tasks.md`, and delta specs when the behaviour changes. If it does not change, set `skip_specs: true` in `.openspec.yaml`.
+2. **Approve.** Show the plan, the risks and the open questions to the owner. Do not write code before the approval.
+3. **Apply.** Work through `tasks.md` and tick a task only after its check passes.
+4. **Archive.** After the review, run `openspec archive <name>`, which moves the delta specs into `openspec/specs/`.
+
+If a spec is unclear or contradicts the request, ask instead of guessing. Validate with `npx @fission-ai/openspec validate --all --strict`.
 
 ## Rules that must not be broken
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
 - The server checks every rule. The UI may repeat a check but never replaces it.
 - Every operation that changes volume or act status runs in a transaction and first locks the `estimate` row (`SELECT … FOR UPDATE`), before it reads any sums.
-- Money and quantities are `numeric` in the database and decimal strings in PHP. Never `float`.
+- Money and quantities are `numeric` in the database and `BcMath\Number` in PHP. Never `float`.
 - Invariants that a database constraint can express also get a constraint in the migration.
 - No real requests to the language model in tests.
 - Secrets come only from environment variables.
+
+## Tests
+Test-first where a rule is at stake, without dogma.
+- Expected results come from the spec, the task data or a manual calculation, never from the output of the code. A test fitted to existing code repeats its mistakes.
+- For volume, acts, money and statuses, write the scenario test first and see it fail for the right reason. Then write the code.
+- For wiring, mapping and simple UI, a test after the code is fine, or none when it would only repeat the code.
+- A bug fix starts with a test that reproduces the bug.
+- If a test fails, find out which side is wrong. Do not change the expected value just to make the test pass. If the spec is wrong, change the spec first.
+- Check behaviour through public services and the API, not private methods or the order of calls. Replace only the language model and the clock with fakes.
 
 ## Structure
 - `backend/`: Symfony 7.4, Doctrine, PHP 8.5. All routes are under `/api`.
