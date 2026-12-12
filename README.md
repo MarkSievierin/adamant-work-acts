@@ -4,7 +4,7 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
-**Status:** project skeleton. The application starts, connects to the database and reports its state. Business features are not implemented yet.
+**Status:** the application starts, creates the database and loads the estimate. Business features are not implemented yet.
 
 ## Run
 

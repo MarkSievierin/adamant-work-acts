@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use App\Enum\ProposalKind;
+use App\Enum\ProposalStatus;
+use App\Number\Decimal;
+use BcMath\Number;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * A guess about finished work. It keeps what the model said:
+ * a decision of the engineer goes to ConfirmedWork or ExtraWork.
+ */
+#[ORM\Entity]
+final class Proposal
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    public private(set) ?int $id = null;
+
+    #[ORM\Column(length: 16)]
+    public private(set) ProposalStatus $status = ProposalStatus::Pending;
+
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
+    public private(set) ?\DateTimeImmutable $decidedAt = null;
+
+    /**
+     * @param ExtractionRun|null $extractionRun   null when the engineer added the proposal by hand
+     * @param string|null        $description     the extra work, or the question to the engineer
+     * @param string|null        $reason          why the model decided so
+     * @param self|null          $relatedProposal what a duplicate repeats or a correction replaces
+     */
+    public function __construct(
+        #[ORM\ManyToOne]
+        #[ORM\JoinColumn(nullable: false)]
+        public private(set) ChatMessage $chatMessage,
+        #[ORM\ManyToOne]
+        public private(set) ?ExtractionRun $extractionRun,
+        #[ORM\Column(length: 16)]
+        public private(set) ProposalKind $kind,
+        #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
+        public private(set) \DateTimeImmutable $createdAt,
+        #[ORM\ManyToOne]
+        public private(set) ?EstimateLine $estimateLine = null,
+        #[ORM\Column(type: Types::NUMBER, precision: 12, scale: Decimal::QTY_SCALE, nullable: true)]
+        public private(set) ?Number $qty = null,
+        #[ORM\Column(length: 16, nullable: true)]
+        public private(set) ?string $unit = null,
+        #[ORM\Column]
+        public private(set) bool $approximate = false,
+        #[ORM\Column(type: Types::TEXT, nullable: true)]
+        public private(set) ?string $description = null,
+        #[ORM\Column(type: Types::TEXT, nullable: true)]
+        public private(set) ?string $reason = null,
+        #[ORM\ManyToOne]
+        public private(set) ?self $relatedProposal = null,
+    ) {
+    }
+}
