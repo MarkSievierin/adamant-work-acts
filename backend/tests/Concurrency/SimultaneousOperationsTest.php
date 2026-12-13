@@ -65,22 +65,51 @@ final class SimultaneousOperationsTest extends KernelTestCase
         ));
     }
 
-    public function testTwoRunsWithTheSameMessage(): void
+    public function testTwoStartsOfTheExtraction(): void
+    {
+        $this->estimate->addPendingMessage();
+
+        $results = $this->runTogether(['queue', $this->estimate->estimateId], ['queue', $this->estimate->estimateId]);
+
+        self::assertEqualsCanonicalizing(['ok', 'extraction_active'], $results);
+        self::assertSame(['queued'], $this->runStatuses());
+    }
+
+    /**
+     * The second worker must not take the run of the first one for an interrupted one.
+     */
+    public function testASecondWorkerWaits(): void
     {
         $message = $this->estimate->addPendingMessage();
+        $this->estimate->addQueuedRun();
         $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
-        $this->start('extract', $this->estimate->estimateId);
-        $this->start('extract', $this->estimate->estimateId);
+        $this->start('work', 0);
+        $this->start('work', 0);
+        self::assertSame(['running'], $this->runStatuses());
 
-        // Both have read the message as pending and wait for the model. Now both try to save.
-        $this->lockEstimate();
         $this->connection->executeQuery('SELECT pg_advisory_unlock(?)', [WaitingModel::LOCK]);
-        $this->waitUntilBlocked(2);
-        $this->connection->commit();
 
         self::assertSame(['ok', 'ok'], $this->results());
+        self::assertSame(['ok'], $this->runStatuses());
         $this->assertOneProposal($message, 'model');
-        self::assertSame(['saved', 'skipped'], $this->connection->fetchFirstColumn('SELECT outcome FROM extraction_run_message WHERE chat_message_id = ? ORDER BY 1', [$message]));
+    }
+
+    public function testAKilledWorkerLeavesNoActiveRun(): void
+    {
+        $this->estimate->addPendingMessage();
+        $this->estimate->addQueuedRun();
+        $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
+        $this->start('work', 0);
+        $this->processes[0]->stop();
+        $this->processes = [];
+        self::assertSame(['running'], $this->runStatuses());
+
+        $worker = new OperationProcess('work', 0, $this->estimate->lineId);
+        $this->processes[] = $worker;
+
+        self::assertSame('ok', $worker->result(self::TIMEOUT_SECONDS));
+        self::assertSame(['failed'], $this->runStatuses());
+        self::assertSame('pending', $this->connection->fetchOne("SELECT extraction_status FROM chat_message WHERE external_id = 'm02' AND estimate_id = ?", [$this->estimate->estimateId]));
     }
 
     /**
@@ -89,8 +118,9 @@ final class SimultaneousOperationsTest extends KernelTestCase
     public function testManualEntryDuringARun(): void
     {
         $message = $this->estimate->addPendingMessage();
+        $this->estimate->addQueuedRun();
         $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
-        $this->start('extract', $this->estimate->estimateId);
+        $this->start('work', 0);
 
         $manual = new OperationProcess('add', $message, $this->estimate->lineId);
         $this->processes[] = $manual;
@@ -182,6 +212,14 @@ final class SimultaneousOperationsTest extends KernelTestCase
     private function results(): array
     {
         return array_map(static fn (OperationProcess $process) => $process->result(), $this->processes);
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private function runStatuses(): array
+    {
+        return $this->connection->fetchFirstColumn('SELECT status FROM extraction_run WHERE estimate_id = ? ORDER BY id', [$this->estimate->estimateId]);
     }
 
     private function assertOneProposal(int $message, string $source): void

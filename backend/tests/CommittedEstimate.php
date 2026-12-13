@@ -67,6 +67,11 @@ final readonly class CommittedEstimate
         ]);
     }
 
+    public function addQueuedRun(): void
+    {
+        $this->insert('extraction_run', ['estimate_id' => $this->estimateId, 'status' => 'queued', 'created_at' => self::NOW]);
+    }
+
     /**
      * Also deletes what the tested operations have added.
      */

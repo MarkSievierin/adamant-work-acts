@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Extraction;
 
-use App\Application\Extraction\ExtractProposals;
+use App\Application\Extraction\QueueExtraction;
 use App\Application\Volume\AddProposal;
 use App\Extraction\ModelUnavailable;
 use App\Rule\RuleCode;
@@ -19,7 +19,7 @@ final class ManualEntryTest extends ExtractionTestCase
 
         $this->add($m03, 1, '35');
 
-        self::assertNull($this->service(ExtractProposals::class)($this->estimateId()));
+        self::assertNull($this->service(QueueExtraction::class)($this->estimateId()));
         self::assertCount(1, $this->model->requests);
         $this->assertMessage($m03, 'done', 'engineer', 1);
     }

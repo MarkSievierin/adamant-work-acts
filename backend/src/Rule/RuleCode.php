@@ -24,6 +24,7 @@ enum RuleCode: string
     case DuplicateClosed = 'duplicate_closed';
     case NotDuplicate = 'not_duplicate';
     case ExtraWorkAccepted = 'extra_work_accepted';
+    case ExtractionActive = 'extraction_active';
     case InvalidPrice = 'invalid_price';
     case InvalidPeriod = 'invalid_period';
     case EmptyAct = 'empty_act';

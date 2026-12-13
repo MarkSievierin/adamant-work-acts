@@ -26,7 +26,7 @@ Create a key at https://platform.claude.com and put it into `.env` in the root o
 ANTHROPIC_API_KEY=...
 ```
 
-`ANTHROPIC_MODEL` is optional, the default is `claude-opus-5-5`. After a change run `docker compose up` again.
+`ANTHROPIC_MODEL` is optional, the default is `claude-opus-5-5`. Only the `worker` container gets the key. After a change run `docker compose up` again.
 
 Without a key the application works, and work is added by hand. The texts of the chat, names and roles of its members, and names and units of the estimate lines are sent to Anthropic. Prices are not.
 
@@ -44,9 +44,11 @@ docker compose exec app php bin/console app:import-chat data/povidomlennya.json
 docker compose exec app php bin/console app:extract-proposals
 ```
 
-The command sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. Every run is kept in `extraction_run`: its status, the raw answer, and the outcome of each message. Failed messages are sent again with the next run.
+The command only queues a run. The `worker` container takes it within a second, sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. To watch it: `docker compose logs -f worker`.
 
-One run takes at most 25 messages. When there is no answer, the run says why (the key, the balance, the limit of requests, a timeout, a refusal), and the exit code is 1. The rest of the application does not depend on it.
+The table `extraction_run` is the queue and the history: `queued`, `running`, then `ok`, `partial`, `failed` or `invalid`, with the times, the raw answer and the outcome of each message. One run takes at most 25 messages. Failed messages are sent again with the next run.
+
+Only one run can be active, so a second start is refused. When there is no answer, the run says why (the key, the balance, the limit of requests, a timeout, a refusal). A run is never repeated automatically, because every attempt is paid. If the worker dies, Docker starts it again, and the interrupted run is marked as failed.
 
 The rules for the model are in `App\Extraction\ExtractionInstructions`, and the format of its answer is in `AnswerSchema`. To connect another model, implement `LanguageModel` and choose it in `LanguageModelFactory`.
 

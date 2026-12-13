@@ -23,6 +23,7 @@ Every stage is an OpenSpec change in `openspec/changes/<name>/`. The skills in `
 If a spec is unclear or contradicts the request, ask instead of guessing. Validate with `openspec validate --all --strict`.
 
 ## Rules that must not be broken
+- Only the worker asks the model. `QueueExtraction` creates a run, `ExtractProposals` works on it, and no run is repeated automatically: every attempt is paid.
 - The model is asked outside of a transaction, and its answer is never trusted: statuses and references are checked again under the lock.
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
 - The server checks every rule. The UI may repeat a check but never replaces it.
@@ -56,7 +57,7 @@ Test-first where a rule is at stake, without dogma.
   - `Rule`: `RuleViolation` is a refusal with a code and a text in Ukrainian for the engineer.
   - `Number`: `Decimal::parse` is the only entry for numbers from files, requests and the model.
 - `frontend/`: React, TypeScript, Vite. Simple tables; UI texts are in Ukrainian.
-- `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP.
+- `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP. The `worker` container is the same image with `app:extraction-worker`: one worker, and the table `extraction_run` is its queue.
 
 ## Commands
 - Start everything: `docker compose up --build`, then open http://localhost:8080
