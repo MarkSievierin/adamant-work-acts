@@ -10,6 +10,7 @@ The main risk is money: volume that is lost, or volume that is billed twice. Whe
 - `message-extraction`: import of the chat and proposals from the model.
 - `volume-confirmation`: decisions of the engineer, excess over the estimate.
 - `completion-acts`: acts, statuses, numbers, prices and VAT.
+- `engineer-api`: what the API shows, which input it accepts and how it refuses.
 
 The specs may be ahead of the code: they were agreed for the whole MVP before the implementation. Each scenario gets a test together with its code.
 
@@ -29,7 +30,9 @@ If a spec is unclear or contradicts the request, ask instead of guessing. Valida
 - The server checks every rule. The UI may repeat a check but never replaces it.
 - Every operation that changes volume or act status runs in `EstimateTransaction`. It locks the `estimate` row before anything is read. Pass ids into a use case, not entities loaded earlier.
 - A proposal and its corrections have at most one active volume, the one confirmed last. Only `VolumeLedger` writes `confirmed_work`, and only `VolumeRepository` calculates available volume.
-- Money and quantities are `numeric` in the database and `BcMath\Number` in PHP. Never `float`.
+- Money and quantities are `numeric` in the database, `BcMath\Number` in PHP and strings in JSON. Never `float`.
+- A proposal may be confirmed and have no volume. Read volume from `confirmed_work`, never from the status of a proposal.
+- There is no login, as the task requires. Do not make the application available from the Internet.
 - Invariants that a database constraint can express also get a constraint in the migration.
 - No real requests to the language model in tests.
 - Secrets come only from environment variables.
@@ -45,16 +48,20 @@ Test-first where a rule is at stake, without dogma.
 
 ## Structure
 - `backend/`: Symfony 7.4, Doctrine, PHP 8.5. All routes are under `/api`.
-  - `Command`, `Controller`: accept input and return output, nothing else.
+  - `Command`, `Controller`: accept input and return output, nothing else. A controller calls one use case or one view.
+  - `Http`: `Request` has a class for each body, read with `#[MapRequestPayload]`. Numbers are strings there with `DecimalString`.
+    `ApiErrorListener` is the only place that writes refusals. Constraint messages are in Ukrainian and continue the phrase `Поле "qty" ...`.
+    A field with a name of two words needs `#[SerializedName]`.
+  - `View`: lists for the screen, plain SQL with a fixed number of queries. They repeat no rules: available volume comes from `VolumeRepository`, the line of a correction from `LineToConfirm`.
   - `Import`: file formats to objects, without the database.
   - `Extraction`: the language model behind `LanguageModel`, the request, and `AnswerParser`, which checks the answer. No database.
     `LanguageModelFactory` chooses Claude or "not connected" by the key. `AnswerSchema` and `AnswerParser` describe one format: change them together.
     `ExtractionInstructions` has general rules only. Do not quote the messages of the task there, or a check on them proves nothing.
   - `Application`: use cases. They own the transaction and call `flush()`.
-  - `Volume`: confirmed volume of a line. `VolumeLedger` writes it, `LineVolume` holds its planned, confirmed, taken and available quantities.
+  - `Volume`: confirmed volume of a line. `VolumeLedger` writes it, `LineVolume` holds its planned, confirmed, taken and available quantities. `LineToConfirm` chooses the line of a proposal when the engineer does not.
   - `Entity`, `Enum`: the domain and its rules.
   - `Repository`: queries and locks. No interfaces: there is one implementation.
-  - `Rule`: `RuleViolation` is a refusal with a code and a text in Ukrainian for the engineer.
+  - `Rule`: `RuleViolation` is a refusal with a code and a text in Ukrainian for the engineer. `RuleCode::group()` decides between 404, 409 and 422. `Quantity` and `Money` know what fits into the database.
   - `Number`: `Decimal::parse` is the only entry for numbers from files, requests and the model.
 - `frontend/`: React, TypeScript, Vite. Simple tables; UI texts are in Ukrainian.
 - `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP. The `worker` container is the same image with `app:extraction-worker`: one worker, and the table `extraction_run` is its queue.
@@ -70,4 +77,4 @@ Run the tests and `composer check` before handing work over, and report what was
 
 ## Conventions
 - Code, comments and commit messages are in English. Comments explain why, not what.
-- Tests run against real PostgreSQL in a separate database `app_test`.
+- Tests run against real PostgreSQL in a separate database `app_test`. Tests of the API are in `tests/Api` and extend `ApiTestCase`, which keeps all requests of a test in one transaction.

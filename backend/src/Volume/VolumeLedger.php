@@ -37,7 +37,7 @@ final readonly class VolumeLedger
      */
     public function set(Proposal $proposal, EstimateLine $line, Number $qty, ?Number $acknowledgedExcess, ?ConfirmedWork $replaced = null, bool $separateWork = false): void
     {
-        Quantity::assertPositive($qty);
+        Quantity::assertValid($qty);
         if (!$separateWork) {
             $this->assertNotCountedFromCopy($proposal, $line, $replaced);
         }
@@ -54,6 +54,12 @@ final readonly class VolumeLedger
         $excess = $confirmed - $volume->planned;
         if ($excess <= 0) {
             $excess = null;
+        } elseif ($excess >= Quantity::limit()) {
+            throw new RuleViolation(
+                RuleCode::InvalidQuantity,
+                \sprintf('Рядок %d: разом із підтвердженим кількість завелика.', $line->lineNo),
+                ['line_no' => $line->lineNo],
+            );
         } elseif (null === $acknowledgedExcess || 0 !== $excess->compare($acknowledgedExcess)) {
             $overBy = Decimal::format($excess);
             throw new RuleViolation(

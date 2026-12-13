@@ -134,6 +134,34 @@ final class SimultaneousOperationsTest extends KernelTestCase
         self::assertSame('skipped', $this->connection->fetchOne('SELECT outcome FROM extraction_run_message WHERE chat_message_id = ?', [$message]));
     }
 
+    public function testADoubleClickOnNoWork(): void
+    {
+        $message = $this->estimate->addPendingMessage();
+
+        $results = $this->runTogether(['no-work', $message], ['no-work', $message]);
+
+        self::assertEqualsCanonicalizing(['ok', 'already_processed'], $results);
+        $this->assertOneProposal($message, 'engineer');
+    }
+
+    public function testNoWorkDuringARun(): void
+    {
+        $message = $this->estimate->addPendingMessage();
+        $this->estimate->addQueuedRun();
+        $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
+        $this->start('work', 0);
+
+        $noWork = new OperationProcess('no-work', $message, $this->estimate->lineId);
+        $this->processes[] = $noWork;
+        // The run still waits for the model, so this result comes only if it holds no lock.
+        self::assertSame('ok', $noWork->result(self::TIMEOUT_SECONDS));
+
+        $this->connection->executeQuery('SELECT pg_advisory_unlock(?)', [WaitingModel::LOCK]);
+        self::assertSame(['ok', 'ok'], $this->results());
+        $this->assertOneProposal($message, 'engineer');
+        self::assertSame('none', $this->connection->fetchOne('SELECT kind FROM proposal WHERE chat_message_id = ?', [$message]));
+    }
+
     public function testAgreementAndCancellationOfOneAct(): void
     {
         $act = $this->estimate->addSentAct();

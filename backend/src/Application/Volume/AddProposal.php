@@ -42,10 +42,12 @@ final readonly class AddProposal
      */
     public function __invoke(int $chatMessageId, ?int $estimateLineId, Number $qty, ?string $unit = null, ?string $description = null): int
     {
-        Quantity::assertPositive($qty);
+        Quantity::assertValid($qty);
         if (null === $estimateLineId && '' === trim($description ?? '')) {
             throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть рядок кошторису або опис додаткової роботи.');
         }
+
+        $unit = trim($unit ?? '');
 
         return $this->transaction->run(
             $this->messages->estimateIdOf($chatMessageId),
@@ -58,7 +60,7 @@ final readonly class AddProposal
                     createdAt: $this->clock->now(),
                     estimateLine: null !== $estimateLineId ? $estimate->line($estimateLineId) : null,
                     qty: $qty,
-                    unit: $unit,
+                    unit: '' === $unit ? null : $unit,
                     description: $description,
                 );
                 $this->proposals->add($proposal);

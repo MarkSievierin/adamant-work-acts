@@ -45,7 +45,7 @@ final readonly class AcceptExtraWork
                 if ('' === $description || '' === $unit || null === $qty) {
                     throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть опис, одиницю й кількість додаткової роботи.');
                 }
-                Quantity::assertPositive($qty);
+                Quantity::assertValid($qty);
 
                 $extraWork = new ExtraWork($proposal, $description, $unit, $qty, $note, $this->clock->now());
                 $this->extraWorks->add($extraWork);

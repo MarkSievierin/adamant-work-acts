@@ -11,6 +11,7 @@ use App\Entity\Estimate;
 use App\Entity\Proposal;
 use App\Enum\MessageProcessor;
 use App\Enum\ProposalKind;
+use App\Extraction\StorableText;
 use App\Import\ChatExportMessage;
 use App\Import\ChatExportParser;
 use App\Repository\ChatMessageRepository;
@@ -49,7 +50,7 @@ final readonly class ImportChat
      */
     private function import(Estimate $estimate, string $filename, array $received): ImportResult
     {
-        $import = new ChatImport($estimate, $filename, $this->clock->now());
+        $import = new ChatImport($estimate, mb_substr(StorableText::of($filename), 0, 255), $this->clock->now());
         $this->messages->addImport($import);
 
         $known = [];

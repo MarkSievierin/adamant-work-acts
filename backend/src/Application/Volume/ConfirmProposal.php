@@ -7,7 +7,6 @@ namespace App\Application\Volume;
 use App\Application\EstimateTransaction;
 use App\Entity\ConfirmedWork;
 use App\Entity\Estimate;
-use App\Entity\EstimateLine;
 use App\Entity\Proposal;
 use App\Enum\ProposalKind;
 use App\Enum\ProposalStatus;
@@ -16,6 +15,7 @@ use App\Repository\ExtraWorkRepository;
 use App\Repository\ProposalRepository;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
+use App\Volume\LineToConfirm;
 use App\Volume\VolumeLedger;
 use BcMath\Number;
 use Psr\Clock\ClockInterface;
@@ -55,7 +55,7 @@ final readonly class ConfirmProposal
                 $original = ProposalKind::Correction === $proposal->kind ? $proposal->relatedProposal : null;
                 $replaced = null !== $original ? $this->volumeToCorrect($original) : null;
 
-                $line = null !== $estimateLineId ? $estimate->line($estimateLineId) : self::proposedLine($proposal, $original, $replaced);
+                $line = null !== $estimateLineId ? $estimate->line($estimateLineId) : LineToConfirm::choose($proposal->estimateLine, $original?->estimateLine, $replaced?->estimateLine);
                 $qty ??= $proposal->qty;
                 if (null === $line || null === $qty) {
                     throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть рядок кошторису й кількість.');
@@ -123,18 +123,5 @@ final readonly class ConfirmProposal
     private static function correctionOfCorrection(): RuleViolation
     {
         return new RuleViolation(RuleCode::CorrectionOfCorrection, 'Це виправлення іншого виправлення, його не можна підтвердити. Якщо роботу вже зараховано, змініть її кількість. Якщо ні, додайте роботу вручну. Якщо це додаткова робота, запишіть нову кількість у примітці до неї.');
-    }
-
-    /**
-     * A correction that repeats the line of its original says nothing about the line,
-     * so the choice of the engineer stays.
-     */
-    private static function proposedLine(Proposal $proposal, ?Proposal $original, ?ConfirmedWork $replaced): ?EstimateLine
-    {
-        if (null !== $proposal->estimateLine && $proposal->estimateLine !== $original?->estimateLine) {
-            return $proposal->estimateLine;
-        }
-
-        return $replaced->estimateLine ?? $original?->estimateLine;
     }
 }

@@ -4,7 +4,7 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
-**Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. Claude is connected as the language model. There is no API and no screen yet.
+**Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. Claude is connected as the language model. Everything is available through the API. There is no screen yet.
 
 ## Run
 
@@ -15,6 +15,8 @@ docker compose up --build
 ```
 
 Open http://localhost:8080. Migrations are applied when the container starts.
+
+**Do not open the application to the Internet.** There is no login, because the task excludes it: anybody who can open the address can confirm work, compose acts and start the paid extraction.
 
 The defaults are for a local run. To change the port, or to set real secrets on a server, copy `.env.example` to `.env` and edit it.
 
@@ -32,7 +34,13 @@ Without a key the application works, and work is added by hand. The texts of the
 
 ## Import a chat
 
-Until the screen is ready, a chat export is imported from the console. The same file can be imported again: known messages are skipped.
+The same file can be imported again: known messages are skipped.
+
+```sh
+curl -F file=@backend/data/povidomlennya.json http://localhost:8080/api/imports
+```
+
+A file can have at most 2 MB, about 5000 messages. The console does the same without this limit:
 
 ```sh
 docker compose exec app php bin/console app:import-chat data/povidomlennya.json
@@ -41,16 +49,55 @@ docker compose exec app php bin/console app:import-chat data/povidomlennya.json
 ## Extract proposals
 
 ```sh
-docker compose exec app php bin/console app:extract-proposals
+curl -X POST http://localhost:8080/api/extraction-runs
 ```
 
-The command only queues a run. The `worker` container takes it within a second, sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. To watch it: `docker compose logs -f worker`.
+The request, like the command `app:extract-proposals`, only queues a run. The `worker` container takes it within a second, sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. To watch it: `docker compose logs -f worker`.
 
 The table `extraction_run` is the queue and the history: `queued`, `running`, then `ok`, `partial`, `failed` or `invalid`, with the times, the raw answer and the outcome of each message. One run takes at most 25 messages. Failed messages are sent again with the next run.
 
 Only one run can be active, so a second start is refused. When there is no answer, the run says why (the key, the balance, the limit of requests, a timeout, a refusal). A run is never repeated automatically, because every attempt is paid. If the worker dies, Docker starts it again, and the interrupted run is marked as failed.
 
 The rules for the model are in `App\Extraction\ExtractionInstructions`, and the format of its answer is in `AnswerSchema`. To connect another model, implement `LanguageModel` and choose it in `LanguageModelFactory`.
+
+## API
+
+All paths start with `/api`. A request with data is a JSON object with the type `application/json`.
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /estimate` | | lines with planned, confirmed, taken and available volume; totals without VAT |
+| `PATCH /estimate-lines/{id}` | `price` | 204 |
+| `GET /messages` | | messages with their proposals and volume |
+| `POST /imports` | file in the form field `file` | counters, conflicts, warnings about counted forwards |
+| `POST /extraction-runs` | | 202 and `id`; 200 and `id: null` when there is nothing to extract |
+| `GET /extraction-runs` | | the latest 50 runs, and how many messages are not processed yet |
+| `GET /extraction-runs/{id}` | | one run with its messages |
+| `POST /messages/{id}/proposals` | `qty`, `line_id` or `description`, `unit` | 201 and `id` |
+| `POST /messages/{id}/no-work` | | 204 |
+| `POST /proposals/{id}/confirm` | `line_id`, `qty`, `acknowledged_excess`, `separate_work`, all optional | 204 |
+| `POST /proposals/{id}/accept-extra` | `description`, `unit`, `qty`, `note`, all optional | 201 and `id` |
+| `POST /proposals/{id}/agree-duplicate` | | 204 |
+| `POST /proposals/{id}/reject` | | 204 |
+| `PATCH /confirmed-works/{id}` | as in `confirm` | 204 |
+| `GET /extra-works` | | accepted extra works |
+| `PATCH /extra-works/{id}` | `note`, null deletes it | 204 |
+| `GET /acts`, `GET /acts/{id}` | | acts with totals; one act with its lines |
+| `POST /acts` | `date_from`, `date_to`, `lines: [{line_id, qty}]` | 201 and `id` |
+| `PATCH /acts/{id}` | `status` | 204 |
+
+- **Quantities and money are strings** in both directions: `"35.5"`, `"16.87"`. A JSON number would become a float, so it is refused.
+- **An unknown field is refused.** With a typo in `qty` the server would silently confirm the quantity of the model.
+- **An optional field that is missing or `null` keeps the present value.** The screen must not send `null` for a field that the engineer has cleared: `confirm` would take the quantity of the proposal.
+- **A refusal** always looks the same. The text is for the engineer, the code and the details are for the screen:
+
+```json
+{"error": {"code": "over_estimate", "message": "Рядок 3: понад кошторис на 25 м. Підтвердьте перевищення.", "details": {"line_no": 3, "over_by": "25"}}}
+```
+
+404 means that the record does not exist, 422 that the input is wrong, and 409 that the present state does not allow the action. After the 409 above, the engineer may repeat the request with `"acknowledged_excess": "25"`. An unexpected error is a 500 with a general text, and its details are only in the log: `docker compose logs app`.
+
+In the list of messages, `volume` is what a proposal has now. A confirmed proposal can have none: work replaced by a correction, or an agreed duplicate. `confirm_line_id` is the line that is used when the engineer confirms without choosing one, and `unit_differs` warns that the quantity will be counted in another unit.
 
 ## Tests
 
