@@ -23,6 +23,7 @@ Every stage is an OpenSpec change in `openspec/changes/<name>/`. The skills in `
 If a spec is unclear or contradicts the request, ask instead of guessing. Validate with `openspec validate --all --strict`.
 
 ## Rules that must not be broken
+- The model is asked outside of a transaction, and its answer is never trusted: statuses and references are checked again under the lock.
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
 - The server checks every rule. The UI may repeat a check but never replaces it.
 - Every operation that changes volume or act status runs in `EstimateTransaction`. It locks the `estimate` row before anything is read. Pass ids into a use case, not entities loaded earlier.
@@ -45,6 +46,7 @@ Test-first where a rule is at stake, without dogma.
 - `backend/`: Symfony 7.4, Doctrine, PHP 8.5. All routes are under `/api`.
   - `Command`, `Controller`: accept input and return output, nothing else.
   - `Import`: file formats to objects, without the database.
+  - `Extraction`: the language model behind `LanguageModel`, the request, and `AnswerParser`, which checks the answer. No database.
   - `Application`: use cases. They own the transaction and call `flush()`.
   - `Volume`: confirmed volume of a line. `VolumeLedger` writes it, `LineVolume` holds its planned, confirmed, taken and available quantities.
   - `Entity`, `Enum`: the domain and its rules.

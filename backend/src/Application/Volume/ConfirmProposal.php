@@ -72,7 +72,7 @@ final readonly class ConfirmProposal
     private function volumeToCorrect(Proposal $original): ?ConfirmedWork
     {
         if (ProposalKind::Correction === $original->kind) {
-            throw new RuleViolation(RuleCode::CorrectionOfCorrection, 'Це виправлення іншого виправлення. Змініть підтверджену кількість самостійно.');
+            throw self::correctionOfCorrection();
         }
         $original->assertDecided();
 
@@ -96,6 +96,10 @@ final readonly class ConfirmProposal
                 'Початкову пропозицію прийнято як додаткову роботу. Відхиліть виправлення, а нову кількість запишіть у примітці до додаткової роботи.',
             );
         }
+        // A question that refers to a work is a correction of it to zero.
+        if (ProposalKind::Question === $original->kind && null !== $original->relatedProposal) {
+            throw self::correctionOfCorrection();
+        }
         if (ProposalStatus::Confirmed === $original->status || ProposalKind::Duplicate === $original->kind) {
             throw new RuleViolation(
                 RuleCode::NothingToCorrect,
@@ -114,6 +118,11 @@ final readonly class ConfirmProposal
                 );
             }
         }
+    }
+
+    private static function correctionOfCorrection(): RuleViolation
+    {
+        return new RuleViolation(RuleCode::CorrectionOfCorrection, 'Це виправлення іншого виправлення, його не можна підтвердити. Якщо роботу вже зараховано, змініть її кількість. Якщо ні, додайте роботу вручну. Якщо це додаткова робота, запишіть нову кількість у примітці до неї.');
     }
 
     /**

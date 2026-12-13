@@ -17,6 +17,7 @@ final readonly class CommittedEstimate
 
     public int $estimateId;
     public int $lineId;
+    public int $messageId;
     public int $proposalId;
     public int $workId;
 
@@ -25,12 +26,12 @@ final readonly class CommittedEstimate
         $this->estimateId = $this->insert('estimate', ['object_name' => 'Lock test', 'currency' => 'UAH', 'vat_rate' => '0.20']);
         $this->lineId = $this->insert('estimate_line', ['estimate_id' => $this->estimateId, 'line_no' => 1, 'name' => 'Cable', 'unit' => 'м', 'qty' => '160', 'price' => '1']);
         $import = $this->insert('chat_import', ['estimate_id' => $this->estimateId, 'filename' => 'chat.json', 'created_at' => self::NOW]);
-        $message = $this->insert('chat_message', [
+        $this->messageId = $this->insert('chat_message', [
             'estimate_id' => $this->estimateId, 'chat_import_id' => $import, 'chat' => 'Lock test', 'external_id' => 'm01',
             'author' => 'petro', 'sent_at' => self::NOW, 'attachments' => '[]', 'extraction_status' => 'done', 'processed_by' => 'model',
         ]);
         $this->proposalId = $this->insert('proposal', [
-            'chat_message_id' => $message, 'kind' => 'work', 'estimate_line_id' => $this->lineId, 'qty' => '20',
+            'chat_message_id' => $this->messageId, 'kind' => 'work', 'estimate_line_id' => $this->lineId, 'qty' => '20',
             'approximate' => 'false', 'status' => 'confirmed', 'created_at' => self::NOW, 'decided_at' => self::NOW,
         ]);
         $this->workId = $this->insert('confirmed_work', [
@@ -55,14 +56,28 @@ final readonly class CommittedEstimate
     }
 
     /**
+     * @return int the id of a message that is not processed yet
+     */
+    public function addPendingMessage(): int
+    {
+        return $this->insert('chat_message', [
+            'estimate_id' => $this->estimateId,
+            'chat_import_id' => (int) $this->connection->fetchOne('SELECT id FROM chat_import WHERE estimate_id = ?', [$this->estimateId]),
+            'chat' => 'Lock test', 'external_id' => 'm02', 'author' => 'petro', 'sent_at' => self::NOW, 'attachments' => '[]', 'extraction_status' => 'pending',
+        ]);
+    }
+
+    /**
      * Also deletes what the tested operations have added.
      */
     public function delete(): void
     {
         $this->connection->executeStatement('DELETE FROM act_line WHERE estimate_line_id = ?', [$this->lineId]);
         $this->connection->executeStatement('DELETE FROM confirmed_work WHERE estimate_line_id = ?', [$this->lineId]);
-        $this->connection->executeStatement('DELETE FROM proposal WHERE id = ?', [$this->proposalId]);
-        foreach (['act', 'chat_message', 'chat_import', 'estimate_line'] as $table) {
+        foreach (['proposal', 'extraction_run_message'] as $table) {
+            $this->connection->executeStatement(\sprintf('DELETE FROM %s WHERE chat_message_id IN (SELECT id FROM chat_message WHERE estimate_id = ?)', $table), [$this->estimateId]);
+        }
+        foreach (['extraction_run', 'act', 'chat_message', 'chat_import', 'estimate_line'] as $table) {
             $this->connection->executeStatement(\sprintf('DELETE FROM %s WHERE estimate_id = ?', $table), [$this->estimateId]);
         }
         $this->connection->executeStatement('DELETE FROM estimate WHERE id = ?', [$this->estimateId]);

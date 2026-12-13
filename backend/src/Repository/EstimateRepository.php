@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Estimate;
+use App\Entity\EstimateLine;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +29,14 @@ final readonly class EstimateRepository
         $id = $this->entityManager->getConnection()->fetchOne('SELECT estimate_id FROM estimate_line WHERE id = ?', [$estimateLineId]);
 
         return \is_int($id) ? $id : throw new RuleViolation(RuleCode::NotFound, 'Рядок кошторису не знайдено.');
+    }
+
+    /**
+     * @return list<EstimateLine>
+     */
+    public function linesOf(int $estimateId): array
+    {
+        return $this->entityManager->getRepository(EstimateLine::class)->findBy(['estimate' => $estimateId], ['lineNo' => 'ASC']);
     }
 
     /**

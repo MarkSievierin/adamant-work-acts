@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Application\Volume;
 
+use App\Application\EstimateTransaction;
+use App\Entity\Estimate;
 use App\Entity\Proposal;
+use App\Enum\MessageProcessor;
 use App\Enum\ProposalKind;
 use App\Repository\ChatMessageRepository;
 use App\Repository\ProposalRepository;
@@ -18,10 +21,13 @@ use Psr\Clock\ClockInterface;
 /**
  * The engineer adds what the model missed, or works without the model.
  * The proposal still has to be confirmed, like any other.
+ *
+ * The message becomes processed: otherwise the next extraction would propose the same work again.
  */
 final readonly class AddProposal
 {
     public function __construct(
+        private EstimateTransaction $transaction,
         private ChatMessageRepository $messages,
         private ProposalRepository $proposals,
         private EntityManagerInterface $entityManager,
@@ -41,20 +47,26 @@ final readonly class AddProposal
             throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть рядок кошторису або опис додаткової роботи.');
         }
 
-        $message = $this->messages->get($chatMessageId);
-        $proposal = new Proposal(
-            $message,
-            extractionRun: null,
-            kind: null !== $estimateLineId ? ProposalKind::Work : ProposalKind::Extra,
-            createdAt: $this->clock->now(),
-            estimateLine: null !== $estimateLineId ? $message->estimate->line($estimateLineId) : null,
-            qty: $qty,
-            unit: $unit,
-            description: $description,
-        );
-        $this->proposals->add($proposal);
-        $this->entityManager->flush();
+        return $this->transaction->run(
+            $this->messages->estimateIdOf($chatMessageId),
+            function (Estimate $estimate) use ($chatMessageId, $estimateLineId, $qty, $unit, $description): int {
+                $message = $this->messages->get($chatMessageId);
+                $proposal = new Proposal(
+                    $message,
+                    extractionRun: null,
+                    kind: null !== $estimateLineId ? ProposalKind::Work : ProposalKind::Extra,
+                    createdAt: $this->clock->now(),
+                    estimateLine: null !== $estimateLineId ? $estimate->line($estimateLineId) : null,
+                    qty: $qty,
+                    unit: $unit,
+                    description: $description,
+                );
+                $this->proposals->add($proposal);
+                $message->finish(MessageProcessor::Engineer);
+                $this->entityManager->flush();
 
-        return (int) $proposal->id;
+                return (int) $proposal->id;
+            },
+        );
     }
 }

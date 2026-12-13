@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Concurrency;
 
 use App\Tests\CommittedEstimate;
+use App\Tests\Extraction\WaitingModel;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -36,6 +37,7 @@ final class SimultaneousOperationsTest extends KernelTestCase
         if ($this->connection->isTransactionActive()) {
             $this->connection->rollBack();
         }
+        $this->connection->executeQuery('SELECT pg_advisory_unlock_all()');
         foreach ($this->processes as $process) {
             $process->stop();
         }
@@ -61,6 +63,45 @@ final class SimultaneousOperationsTest extends KernelTestCase
             "SELECT count(*) FROM chat_message WHERE estimate_id = ? AND chat = 'Вигадана 7 — монтаж'",
             [$this->estimate->estimateId],
         ));
+    }
+
+    public function testTwoRunsWithTheSameMessage(): void
+    {
+        $message = $this->estimate->addPendingMessage();
+        $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
+        $this->start('extract', $this->estimate->estimateId);
+        $this->start('extract', $this->estimate->estimateId);
+
+        // Both have read the message as pending and wait for the model. Now both try to save.
+        $this->lockEstimate();
+        $this->connection->executeQuery('SELECT pg_advisory_unlock(?)', [WaitingModel::LOCK]);
+        $this->waitUntilBlocked(2);
+        $this->connection->commit();
+
+        self::assertSame(['ok', 'ok'], $this->results());
+        $this->assertOneProposal($message, 'model');
+        self::assertSame(['saved', 'skipped'], $this->connection->fetchFirstColumn('SELECT outcome FROM extraction_run_message WHERE chat_message_id = ? ORDER BY 1', [$message]));
+    }
+
+    /**
+     * The engineer is not blocked while the model is answering, and the work is not proposed twice.
+     */
+    public function testManualEntryDuringARun(): void
+    {
+        $message = $this->estimate->addPendingMessage();
+        $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
+        $this->start('extract', $this->estimate->estimateId);
+
+        $manual = new OperationProcess('add', $message, $this->estimate->lineId);
+        $this->processes[] = $manual;
+        // The run still waits for the model, so this result comes only if it holds no lock.
+        self::assertSame('ok', $manual->result(self::TIMEOUT_SECONDS));
+        $this->assertOneProposal($message, 'engineer');
+
+        $this->connection->executeQuery('SELECT pg_advisory_unlock(?)', [WaitingModel::LOCK]);
+        self::assertSame(['ok', 'ok'], $this->results());
+        $this->assertOneProposal($message, 'engineer');
+        self::assertSame('skipped', $this->connection->fetchOne('SELECT outcome FROM extraction_run_message WHERE chat_message_id = ?', [$message]));
     }
 
     public function testAgreementAndCancellationOfOneAct(): void
@@ -113,16 +154,42 @@ final class SimultaneousOperationsTest extends KernelTestCase
      */
     private function runTogether(array $first, array $second): array
     {
-        $this->connection->beginTransaction();
-        $this->connection->executeQuery('SELECT id FROM estimate WHERE id = ? FOR UPDATE', [$this->estimate->estimateId]);
-
-        foreach ([$first, $second] as $index => [$operation, $id]) {
-            $this->processes[] = new OperationProcess($operation, $id, $this->estimate->lineId);
-            $this->waitUntilBlocked($index + 1);
-        }
+        $this->lockEstimate();
+        $this->start(...$first);
+        $this->start(...$second);
         $this->connection->commit();
 
+        return $this->results();
+    }
+
+    private function lockEstimate(): void
+    {
+        $this->connection->beginTransaction();
+        // Fails instead of hanging when somebody holds the estimate while the model is answering.
+        $this->connection->executeStatement("SET LOCAL lock_timeout = '2s'");
+        $this->connection->executeQuery('SELECT id FROM estimate WHERE id = ? FOR UPDATE', [$this->estimate->estimateId]);
+    }
+
+    private function start(string $operation, int $id): void
+    {
+        $this->processes[] = new OperationProcess($operation, $id, $this->estimate->lineId);
+        $this->waitUntilBlocked(\count($this->processes));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function results(): array
+    {
         return array_map(static fn (OperationProcess $process) => $process->result(), $this->processes);
+    }
+
+    private function assertOneProposal(int $message, string $source): void
+    {
+        self::assertSame(['count' => 1, 'processed_by' => $source], $this->connection->fetchAssociative(
+            'SELECT (SELECT count(*) FROM proposal WHERE chat_message_id = message.id) AS count, processed_by FROM chat_message message WHERE id = ?',
+            [$message],
+        ));
     }
 
     private function waitUntilBlocked(int $expected): void
@@ -140,7 +207,7 @@ final class SimultaneousOperationsTest extends KernelTestCase
             }
         } while (microtime(true) < $deadline);
 
-        self::fail(\sprintf('%d processes wait for the estimate instead of %d: an operation does not take the lock.', $blocked, $expected));
+        self::fail(\sprintf('%d processes wait instead of %d: an operation does not take the lock.', $blocked, $expected));
     }
 
     private function assertVolume(string $confirmed, string $inActs): void

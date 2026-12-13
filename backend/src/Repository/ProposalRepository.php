@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\ChatMessage;
 use App\Entity\Proposal;
 use App\Enum\ProposalKind;
 use App\Enum\ProposalStatus;
@@ -36,6 +37,16 @@ final readonly class ProposalRepository
     }
 
     /**
+     * @param list<ChatMessage> $messages
+     *
+     * @return list<Proposal>
+     */
+    public function ofMessages(array $messages): array
+    {
+        return $this->entityManager->getRepository(Proposal::class)->findBy(['chatMessage' => $messages], ['id' => 'ASC']);
+    }
+
+    /**
      * The original and all its corrections, except the given proposal. An accepted extra work is not volume.
      */
     public function hasOtherConfirmedInGroup(Proposal $proposal): bool
@@ -54,23 +65,27 @@ final readonly class ProposalRepository
     }
 
     /**
-     * Duplicates of the proposal or of any correction of it.
+     * Duplicates of the proposal, of its corrections, of their corrections and so on:
+     * the model may name any of them, and it is still the same work.
      *
      * @return list<Proposal>
      */
     public function duplicatesOfGroup(Proposal $root): array
     {
-        /* @var list<Proposal> */
-        return $this->entityManager->createQuery(
-            'SELECT duplicate FROM App\Entity\Proposal duplicate JOIN duplicate.relatedProposal original
-            WHERE duplicate.kind = :duplicate
-            AND (original = :root OR (original.relatedProposal = :root AND original.kind = :correction))
-            ORDER BY duplicate.id',
-        )
-            ->setParameter('duplicate', ProposalKind::Duplicate)
-            ->setParameter('root', $root)
-            ->setParameter('correction', ProposalKind::Correction)
-            ->getResult();
+        // A reference always goes to an earlier proposal, so there are no cycles.
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            <<<'SQL'
+                WITH RECURSIVE chain AS (
+                    SELECT id, kind FROM proposal WHERE related_proposal_id = :root
+                    UNION
+                    SELECT next.id, next.kind FROM proposal next JOIN chain ON next.related_proposal_id = chain.id
+                )
+                SELECT id FROM chain WHERE kind = :duplicate
+                SQL,
+            ['root' => $root->id, 'duplicate' => ProposalKind::Duplicate->value],
+        );
+
+        return $this->entityManager->getRepository(Proposal::class)->findBy(['id' => $ids], ['id' => 'ASC']);
     }
 
     public function add(Proposal $proposal): void
