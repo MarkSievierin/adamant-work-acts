@@ -10,6 +10,7 @@ use App\Application\Volume\AgreeWithDuplicate;
 use App\Application\Volume\ChangeConfirmedWork;
 use App\Application\Volume\EditExtraWorkNote;
 use App\Application\Volume\RejectProposal;
+use App\Enum\ActStatus;
 use App\Enum\ProposalKind;
 use App\Rule\RuleCode;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -39,10 +40,10 @@ final class DecisionsTest extends VolumeTestCase
         $this->assertProposalStatus('rejected', $proposal);
     }
 
-    #[TestWith(['draft'])]
-    #[TestWith(['sent'])]
-    #[TestWith(['agreed'])]
-    public function testVolumeInAnActCannotBeRejected(string $actStatus): void
+    #[TestWith([ActStatus::Draft])]
+    #[TestWith([ActStatus::Sent])]
+    #[TestWith([ActStatus::Agreed])]
+    public function testVolumeInAnActCannotBeRejected(ActStatus $actStatus): void
     {
         $proposal = $this->proposal('m05', line: 5, qty: '12');
         $this->confirm($proposal);
@@ -59,7 +60,7 @@ final class DecisionsTest extends VolumeTestCase
     {
         $proposal = $this->proposal('m05', line: 5, qty: '12');
         $this->confirm($proposal);
-        $this->actHolds(5, '10', 'cancelled');
+        $this->actHolds(5, '10', ActStatus::Cancelled);
 
         $this->service(RejectProposal::class)($proposal);
 

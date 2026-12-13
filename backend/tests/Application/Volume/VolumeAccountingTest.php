@@ -7,6 +7,7 @@ namespace App\Tests\Application\Volume;
 use App\Application\EstimateTransaction;
 use App\Application\Volume\AddProposal;
 use App\Entity\Estimate;
+use App\Enum\ActStatus;
 use App\Repository\ProposalRepository;
 use App\Repository\VolumeRepository;
 use App\Rule\RuleCode;
@@ -20,10 +21,10 @@ final class VolumeAccountingTest extends VolumeTestCase
     {
         $this->confirm($this->proposal('m02', line: 15, qty: '70'));
         $this->confirm($this->proposal('m03', line: 15, qty: '50'));
-        $this->actHolds(15, '50', 'agreed');
-        $this->actHolds(15, '10', 'sent');
+        $this->actHolds(15, '50', ActStatus::Agreed);
+        $this->actHolds(15, '10', ActStatus::Sent);
         $this->actHolds(15, '25.5');
-        $this->actHolds(15, '15', 'cancelled');
+        $this->actHolds(15, '15', ActStatus::Cancelled);
 
         $volume = $this->service(VolumeRepository::class)->ofEstimate($this->estimateId())[$this->lineId(15)];
 

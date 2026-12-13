@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Number\Decimal;
+use App\Rule\RuleCode;
+use App\Rule\RuleViolation;
 use BcMath\Number;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -33,5 +35,15 @@ final class EstimateLine
         #[ORM\Column(type: Types::NUMBER, precision: 14, scale: Decimal::MONEY_SCALE)]
         public private(set) Number $price,
     ) {
+    }
+
+    public function changePrice(Number $price): void
+    {
+        // PostgreSQL would round extra decimal places silently.
+        if ($price < 0 || 0 !== $price->compare($price->round(Decimal::MONEY_SCALE))) {
+            throw new RuleViolation(RuleCode::InvalidPrice, 'Ціна має бути не меншою за нуль і мати не більше двох знаків після коми.');
+        }
+
+        $this->price = $price->round(Decimal::MONEY_SCALE);
     }
 }
