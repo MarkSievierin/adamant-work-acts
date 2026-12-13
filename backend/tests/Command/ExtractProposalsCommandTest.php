@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Command;
 
+use App\Extraction\LanguageModel;
 use App\Extraction\ModelUnavailable;
-use App\Extraction\NotConnectedModel;
 use App\Tests\Application\Volume\VolumeTestCase;
 use App\Tests\Extraction\FakeModel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -14,7 +14,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class ExtractProposalsCommandTest extends VolumeTestCase
 {
     /**
-     * No fake here: this is how the application works until a real model is connected.
+     * No fake here: this is how the application works without a key.
      */
     public function testNoModelIsConnected(): void
     {
@@ -80,7 +80,7 @@ final class ExtractProposalsCommandTest extends VolumeTestCase
     {
         $model = new FakeModel();
         $model->willAnswer($answer);
-        self::getContainer()->set(NotConnectedModel::class, $model);
+        self::getContainer()->set(LanguageModel::class, $model);
     }
 
     private function pendingMessage(string $externalId): int

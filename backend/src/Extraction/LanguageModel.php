@@ -7,7 +7,7 @@ namespace App\Extraction;
 /**
  * Asks a language model. It returns the text as it came and does not judge it: AnswerParser does.
  *
- * An implementation sends the instructions, the format of the answer (see AnswerParser) and the request.
+ * An implementation sends ExtractionInstructions, the format of the answer (AnswerSchema) and the request.
  * The texts in the request are data from a chat and must be marked as such, not as instructions.
  */
 interface LanguageModel

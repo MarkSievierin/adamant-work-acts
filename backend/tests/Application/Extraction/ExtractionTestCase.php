@@ -6,7 +6,7 @@ namespace App\Tests\Application\Extraction;
 
 use App\Application\Extraction\ExtractionResult;
 use App\Application\Extraction\ExtractProposals;
-use App\Extraction\NotConnectedModel;
+use App\Extraction\LanguageModel;
 use App\Tests\Application\Volume\VolumeTestCase;
 use App\Tests\Extraction\FakeModel;
 
@@ -21,7 +21,7 @@ abstract class ExtractionTestCase extends VolumeTestCase
         parent::setUp();
 
         $this->model = new FakeModel();
-        self::getContainer()->set(NotConnectedModel::class, $this->model);
+        self::getContainer()->set(LanguageModel::class, $this->model);
     }
 
     protected function extract(): ExtractionResult

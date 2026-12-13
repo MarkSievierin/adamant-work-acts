@@ -258,14 +258,14 @@ final class ExtractProposalsTest extends ExtractionTestCase
 
     public function testOneRunTakesTheOldestMessages(): void
     {
-        $numbers = range(52, 1);
+        $numbers = range(30, 1);
         $ids = array_combine($numbers, array_map(fn (int $number) => $this->pending(\sprintf('m%02d', $number), status: 0 === $number % 2 ? 'failed' : 'pending'), $numbers));
         $this->model->willAnswer(new ModelUnavailable('Немає мережі'));
 
         $result = $this->extract();
 
-        self::assertSame(2, $result->notSent);
-        self::assertSame(array_map(static fn (int $number) => $ids[$number], range(1, 50)), $this->sentIds(0));
+        self::assertSame(5, $result->notSent);
+        self::assertSame(array_map(static fn (int $number) => $ids[$number], range(1, 25)), $this->sentIds(0));
     }
 
     public function testContextIsTheLatestHundredProcessedMessages(): void
