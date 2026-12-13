@@ -38,6 +38,14 @@ final class Decimal
     }
 
     /**
+     * For optional fields of a request.
+     */
+    public static function parseOptional(?string $value, int $scale): ?Number
+    {
+        return null === $value ? null : self::parse($value, $scale);
+    }
+
+    /**
      * For texts: 25.000 from the database is 25 for the engineer.
      */
     public static function format(Number $number): string

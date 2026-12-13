@@ -6,6 +6,8 @@ namespace App\Entity;
 
 use App\Enum\ActStatus;
 use App\Number\Decimal;
+use App\Rule\Money;
+use App\Rule\Quantity;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use BcMath\Number;
@@ -95,6 +97,10 @@ final class Act
         $this->totalWithoutVat = $total;
         $this->vat = ($total * $this->vatRate)->round(Decimal::MONEY_SCALE, \RoundingMode::HalfAwayFromZero);
         $this->totalWithVat = $total + $this->vat;
+        // No other amount of the act is larger.
+        if ($this->totalWithVat >= Money::limit()) {
+            throw new RuleViolation(RuleCode::TotalTooLarge, 'Сума акта завелика. Перевірте кількість і ціни.');
+        }
     }
 
     public function changeStatus(ActStatus $next, \DateTimeImmutable $now): void
@@ -118,13 +124,7 @@ final class Act
 
     private function assertCanBeAdded(EstimateLine $line, Number $qty): void
     {
-        if ($qty <= 0) {
-            throw new RuleViolation(
-                RuleCode::InvalidQuantity,
-                \sprintf('Рядок %d: кількість має бути більшою за нуль.', $line->lineNo),
-                ['line_no' => $line->lineNo],
-            );
-        }
+        Quantity::assertValid($qty, $line->lineNo);
         if ($this->lines->exists(static fn (int $key, ActLine $added) => $added->estimateLine === $line)) {
             throw new RuleViolation(
                 RuleCode::RepeatedLine,

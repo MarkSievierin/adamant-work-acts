@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Number\Decimal;
+use App\Rule\Money;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use BcMath\Number;
@@ -42,6 +43,9 @@ final class EstimateLine
         // PostgreSQL would round extra decimal places silently.
         if ($price < 0 || 0 !== $price->compare($price->round(Decimal::MONEY_SCALE))) {
             throw new RuleViolation(RuleCode::InvalidPrice, 'Ціна має бути не меншою за нуль і мати не більше двох знаків після коми.');
+        }
+        if ($price >= Money::limit()) {
+            throw new RuleViolation(RuleCode::InvalidPrice, 'Ціна завелика.');
         }
 
         $this->price = $price->round(Decimal::MONEY_SCALE);

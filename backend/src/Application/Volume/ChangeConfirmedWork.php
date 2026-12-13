@@ -36,10 +36,17 @@ final readonly class ChangeConfirmedWork
                     throw new RuleViolation(RuleCode::AlreadyRevoked, 'Цей обсяг уже змінено. Оновіть сторінку.');
                 }
 
+                $line = null !== $estimateLineId ? $estimate->line($estimateLineId) : $work->estimateLine;
+                $qty ??= $work->qty;
+                if ($line === $work->estimateLine && 0 === $qty->compare($work->qty)) {
+                    // The history must not show a change that did not happen.
+                    return;
+                }
+
                 $this->volumeLedger->set(
                     $work->proposal,
-                    null !== $estimateLineId ? $estimate->line($estimateLineId) : $work->estimateLine,
-                    $qty ?? $work->qty,
+                    $line,
+                    $qty,
                     $acknowledgedExcess,
                     replaced: $work,
                     separateWork: $separateWork,

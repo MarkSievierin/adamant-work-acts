@@ -5,6 +5,28 @@ framework:
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 
+    serializer:
+        default_context:
+            # A typo in the name of a field must not be ignored: the server would use the quantity of the model.
+            allow_extra_attributes: false
+
+    # Refusals are a normal answer to the engineer, not errors of the application.
+    exceptions:
+        App\Rule\RuleViolation:
+            log_level: info
+        Symfony\Component\Serializer\Exception\ExtraAttributesException:
+            log_level: info
+        Symfony\Component\HttpKernel\Exception\BadRequestHttpException:
+            log_level: info
+        Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException:
+            log_level: info
+        Symfony\Component\HttpKernel\Exception\NotFoundHttpException:
+            log_level: info
+        Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException:
+            log_level: info
+        Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException:
+            log_level: info
+
     #esi: true
     #fragments: true
 

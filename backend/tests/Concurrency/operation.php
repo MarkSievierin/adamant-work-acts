@@ -10,6 +10,7 @@ declare(strict_types=1);
 use App\Application\Act\ChangeActStatus;
 use App\Application\Act\ComposeAct;
 use App\Application\Chat\ImportChat;
+use App\Application\Extraction\CloseWithoutWork;
 use App\Application\Extraction\QueueExtraction;
 use App\Application\Volume\AddProposal;
 use App\Application\Volume\ChangeConfirmedWork;
@@ -57,6 +58,7 @@ try {
         'queue' => $service(QueueExtraction::class)((int) $id),
         'work' => (new Application($kernel))->find('app:extraction-worker')->run(new ArrayInput(['--once' => true]), new NullOutput()),
         'add' => $service(AddProposal::class)((int) $id, (int) $lineId, new Number(40)),
+        'no-work' => $service(CloseWithoutWork::class)((int) $id),
         'agree' => $service(ChangeActStatus::class)((int) $id, ActStatus::Agreed),
         'cancel' => $service(ChangeActStatus::class)((int) $id, ActStatus::Cancelled),
         'reject' => $service(RejectProposal::class)((int) $id),
