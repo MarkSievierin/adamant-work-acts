@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\MessageExtractionStatus;
+use App\Enum\MessageProcessor;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -19,6 +20,10 @@ final class ChatMessage
 
     #[ORM\Column(length: 16)]
     public private(set) MessageExtractionStatus $extractionStatus = MessageExtractionStatus::Pending;
+
+    /** Set together with the status "done". The first one stays. */
+    #[ORM\Column(length: 16, nullable: true)]
+    public private(set) ?MessageProcessor $processedBy = null;
 
     /**
      * @param array{author: string, sent_at: string}|null $forwardedFrom
@@ -48,5 +53,44 @@ final class ChatMessage
         #[ORM\Column(type: Types::JSONB)]
         public private(set) array $attachments = [],
     ) {
+    }
+
+    public function finish(MessageProcessor $processor): void
+    {
+        if (MessageExtractionStatus::Done !== $this->extractionStatus) {
+            $this->extractionStatus = MessageExtractionStatus::Done;
+            $this->processedBy = $processor;
+        }
+    }
+
+    /**
+     * Both repeat one text of one author and moment, and at least one of them is a forward.
+     * Two equal messages that are not forwards are two reports.
+     */
+    public function isCopyOf(self $other): bool
+    {
+        return $this !== $other
+            && (null !== $this->forwardedFrom || null !== $other->forwardedFrom)
+            && $this->text === $other->text
+            && $this->firstAuthor() === $other->firstAuthor()
+            && $this->firstSentAt()->getTimestamp() === $other->firstSentAt()->getTimestamp();
+    }
+
+    /**
+     * The author of the original, when this is a forward.
+     */
+    public function firstAuthor(): string
+    {
+        return $this->forwardedFrom['author'] ?? $this->author;
+    }
+
+    public function firstSentAt(): \DateTimeImmutable
+    {
+        return null === $this->forwardedFrom ? $this->sentAt : new \DateTimeImmutable($this->forwardedFrom['sent_at']);
+    }
+
+    public function linkToOriginal(self $original): void
+    {
+        $this->forwardOfMessage = $original;
     }
 }

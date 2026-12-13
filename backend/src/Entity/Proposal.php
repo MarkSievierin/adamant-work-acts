@@ -32,7 +32,7 @@ final class Proposal
     public private(set) ?\DateTimeImmutable $decidedAt = null;
 
     /**
-     * @param ExtractionRun|null $extractionRun   null when the engineer added the proposal by hand
+     * @param ExtractionRun|null $extractionRun   null when the engineer added the proposal by hand, or the import asks about a forward
      * @param string|null        $description     the extra work, or the question to the engineer
      * @param string|null        $reason          why the model decided so
      * @param self|null          $relatedProposal what a duplicate repeats or a correction replaces

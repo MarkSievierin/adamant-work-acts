@@ -39,12 +39,13 @@ final readonly class ConfirmProposal
     /**
      * @param int|null    $estimateLineId null to keep the line of the proposal
      * @param Number|null $qty            null to keep the quantity of the proposal
+     * @param bool        $separateWork   count it although the same text was already counted from a forward or its original
      */
-    public function __invoke(int $proposalId, ?int $estimateLineId = null, ?Number $qty = null, ?Number $acknowledgedExcess = null): void
+    public function __invoke(int $proposalId, ?int $estimateLineId = null, ?Number $qty = null, ?Number $acknowledgedExcess = null, bool $separateWork = false): void
     {
         $this->transaction->run(
             $this->proposals->estimateIdOf($proposalId),
-            function (Estimate $estimate) use ($proposalId, $estimateLineId, $qty, $acknowledgedExcess): void {
+            function (Estimate $estimate) use ($proposalId, $estimateLineId, $qty, $acknowledgedExcess, $separateWork): void {
                 $proposal = $this->proposals->get($proposalId);
                 $proposal->confirm($this->clock->now());
                 if (ProposalKind::Duplicate === $proposal->kind) {
@@ -60,7 +61,7 @@ final readonly class ConfirmProposal
                     throw new RuleViolation(RuleCode::Incomplete, 'Вкажіть рядок кошторису й кількість.');
                 }
 
-                $this->volumeLedger->set($proposal, $line, $qty, $acknowledgedExcess, $replaced);
+                $this->volumeLedger->set($proposal, $line, $qty, $acknowledgedExcess, $replaced, $separateWork);
             },
         );
     }

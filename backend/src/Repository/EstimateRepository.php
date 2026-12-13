@@ -30,6 +30,16 @@ final readonly class EstimateRepository
         return \is_int($id) ? $id : throw new RuleViolation(RuleCode::NotFound, 'Рядок кошторису не знайдено.');
     }
 
+    /**
+     * The MVP works with one object.
+     */
+    public function onlyId(): int
+    {
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn('SELECT id FROM estimate LIMIT 2');
+
+        return 1 === \count($ids) && \is_int($ids[0]) ? $ids[0] : throw new RuleViolation(RuleCode::NotFound, 'У системі має бути один кошторис.');
+    }
+
     public function add(Estimate $estimate): void
     {
         $this->entityManager->persist($estimate);

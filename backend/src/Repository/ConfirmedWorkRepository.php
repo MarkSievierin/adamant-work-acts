@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\ChatMessage;
 use App\Entity\ConfirmedWork;
 use App\Entity\Proposal;
 use App\Enum\ProposalKind;
@@ -53,6 +54,26 @@ final readonly class ConfirmedWorkRepository
             ->setParameter('original', $original)
             ->setParameter('correction', ProposalKind::Correction)
             ->getOneOrNullResult();
+    }
+
+    /**
+     * The volume reported by the message. A correction belongs to two messages: its own one and the corrected one.
+     *
+     * @return list<ConfirmedWork>
+     */
+    public function activeOfMessage(ChatMessage $message): array
+    {
+        /* @var list<ConfirmedWork> */
+        return $this->entityManager->createQuery(
+            'SELECT work FROM App\Entity\ConfirmedWork work
+            JOIN work.estimateLine line JOIN work.proposal proposal LEFT JOIN proposal.relatedProposal original
+            WHERE work.revokedAt IS NULL
+            AND (proposal.chatMessage = :message OR (proposal.kind = :correction AND original.chatMessage = :message))
+            ORDER BY line.lineNo, work.id',
+        )
+            ->setParameter('message', $message)
+            ->setParameter('correction', ProposalKind::Correction)
+            ->getResult();
     }
 
     /**

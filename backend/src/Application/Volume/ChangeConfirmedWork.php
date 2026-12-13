@@ -24,12 +24,13 @@ final readonly class ChangeConfirmedWork
     /**
      * @param int|null    $estimateLineId null to keep the line
      * @param Number|null $qty            null to keep the quantity
+     * @param bool        $separateWork   see ConfirmProposal, for a move to another line
      */
-    public function __invoke(int $confirmedWorkId, ?int $estimateLineId = null, ?Number $qty = null, ?Number $acknowledgedExcess = null): void
+    public function __invoke(int $confirmedWorkId, ?int $estimateLineId = null, ?Number $qty = null, ?Number $acknowledgedExcess = null, bool $separateWork = false): void
     {
         $this->transaction->run(
             $this->works->estimateIdOf($confirmedWorkId),
-            function (Estimate $estimate) use ($confirmedWorkId, $estimateLineId, $qty, $acknowledgedExcess): void {
+            function (Estimate $estimate) use ($confirmedWorkId, $estimateLineId, $qty, $acknowledgedExcess, $separateWork): void {
                 $work = $this->works->get($confirmedWorkId);
                 if (null !== $work->revokedAt) {
                     throw new RuleViolation(RuleCode::AlreadyRevoked, 'Цей обсяг уже змінено. Оновіть сторінку.');
@@ -41,6 +42,7 @@ final readonly class ChangeConfirmedWork
                     $qty ?? $work->qty,
                     $acknowledgedExcess,
                     replaced: $work,
+                    separateWork: $separateWork,
                 );
             },
         );

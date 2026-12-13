@@ -68,7 +68,7 @@ abstract class VolumeTestCase extends DatabaseTestCase
             'estimate_id' => $this->estimateId(),
             'chat_import_id' => $this->connection->fetchOne('SELECT max(id) FROM chat_import'),
             'chat' => 'Вигадана 7 — монтаж', 'external_id' => $externalId, 'author' => 'petro', 'sent_at' => self::NOW,
-            'attachments' => '[]', 'extraction_status' => 'done',
+            'attachments' => '[]', 'extraction_status' => 'done', 'processed_by' => 'model',
         ]);
 
         return (int) $this->connection->lastInsertId();
@@ -100,13 +100,14 @@ abstract class VolumeTestCase extends DatabaseTestCase
         return (int) $this->connection->lastInsertId();
     }
 
-    protected function confirm(int $proposalId, ?int $line = null, ?string $qty = null, ?string $acknowledgedExcess = null): void
+    protected function confirm(int $proposalId, ?int $line = null, ?string $qty = null, ?string $acknowledgedExcess = null, bool $separateWork = false): void
     {
         $this->service(ConfirmProposal::class)(
             $proposalId,
             null === $line ? null : $this->lineId($line),
             self::number($qty),
             self::number($acknowledgedExcess),
+            $separateWork,
         );
     }
 

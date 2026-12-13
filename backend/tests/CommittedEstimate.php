@@ -27,7 +27,7 @@ final readonly class CommittedEstimate
         $import = $this->insert('chat_import', ['estimate_id' => $this->estimateId, 'filename' => 'chat.json', 'created_at' => self::NOW]);
         $message = $this->insert('chat_message', [
             'estimate_id' => $this->estimateId, 'chat_import_id' => $import, 'chat' => 'Lock test', 'external_id' => 'm01',
-            'author' => 'petro', 'sent_at' => self::NOW, 'attachments' => '[]', 'extraction_status' => 'done',
+            'author' => 'petro', 'sent_at' => self::NOW, 'attachments' => '[]', 'extraction_status' => 'done', 'processed_by' => 'model',
         ]);
         $this->proposalId = $this->insert('proposal', [
             'chat_message_id' => $message, 'kind' => 'work', 'estimate_line_id' => $this->lineId, 'qty' => '20',
