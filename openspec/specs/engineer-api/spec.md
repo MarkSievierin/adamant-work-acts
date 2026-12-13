@@ -2,7 +2,6 @@
 
 ## Purpose
 Give the screen everything the engineer needs: exact numbers, lists that show the real volume, and a clear text for every refusal.
-TBD - created by archiving change add-api. Update Purpose after archive.
 
 ## Requirements
 
