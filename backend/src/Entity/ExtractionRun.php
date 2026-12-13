@@ -27,6 +27,7 @@ final class ExtractionRun
         public private(set) string $model,
         #[ORM\Column(length: 16)]
         public private(set) ExtractionRunStatus $status,
+        /* For the engineer. A run that is ok can have a remark here too. */
         #[ORM\Column(type: Types::TEXT, nullable: true)]
         public private(set) ?string $error,
         /* Text and not JSON: a broken answer must be stored as well. */
@@ -35,5 +36,14 @@ final class ExtractionRun
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
         public private(set) \DateTimeImmutable $createdAt,
     ) {
+    }
+
+    /**
+     * Proposals need the run before it is known how many of them can be saved.
+     */
+    public function finish(ExtractionRunStatus $status, ?string $error): void
+    {
+        $this->status = $status;
+        $this->error = $error;
     }
 }

@@ -64,6 +64,16 @@ final class ChatMessage
     }
 
     /**
+     * The next extraction takes a failed message again. A processed one stays processed.
+     */
+    public function fail(): void
+    {
+        if (MessageExtractionStatus::Done !== $this->extractionStatus) {
+            $this->extractionStatus = MessageExtractionStatus::Failed;
+        }
+    }
+
+    /**
      * Both repeat one text of one author and moment, and at least one of them is a forward.
      * Two equal messages that are not forwards are two reports.
      */

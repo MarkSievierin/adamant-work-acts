@@ -4,7 +4,7 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
-**Status:** the application starts, creates the database and loads the estimate. The import of the chat and the rules of confirming volume and of acts are implemented and tested. The extraction of proposals by the model, the API and the screen are not ready yet.
+**Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. A real language model is not connected yet, and there is no API and no screen.
 
 ## Run
 
@@ -25,6 +25,16 @@ Until the screen is ready, a chat export is imported from the console. The same 
 ```sh
 docker compose exec app php bin/console app:import-chat data/povidomlennya.json
 ```
+
+## Extract proposals
+
+```sh
+docker compose exec app php bin/console app:extract-proposals
+```
+
+The command sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. Every run is kept in `extraction_run`: its status, the raw answer, and the outcome of each message. Failed messages are sent again with the next run.
+
+No model is connected yet, so a run fails with the text "Мовну модель не підключено" and exit code 1. The rest of the application does not depend on it. To connect a model, implement `App\Extraction\LanguageModel` and make it the only service of this interface; `AnswerParser` describes the format of the answer.
 
 ## Tests
 

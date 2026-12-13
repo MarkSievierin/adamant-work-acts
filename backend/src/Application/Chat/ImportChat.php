@@ -24,7 +24,7 @@ use Psr\Clock\ClockInterface;
  */
 final readonly class ImportChat
 {
-    private const string TIME_ZONE = 'Europe/Kyiv';
+    public const string TIME_ZONE = 'Europe/Kyiv';
 
     public function __construct(
         private ChatExportParser $parser,

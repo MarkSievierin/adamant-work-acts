@@ -18,6 +18,14 @@ final readonly class ChatMemberRepository
         return $this->entityManager->find(ChatMember::class, $code);
     }
 
+    /**
+     * @return list<ChatMember>
+     */
+    public function all(): array
+    {
+        return $this->entityManager->getRepository(ChatMember::class)->findBy([], ['code' => 'ASC']);
+    }
+
     public function add(ChatMember $member): void
     {
         $this->entityManager->persist($member);

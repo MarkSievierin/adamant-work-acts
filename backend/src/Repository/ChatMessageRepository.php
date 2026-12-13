@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\ChatImport;
 use App\Entity\ChatMessage;
 use App\Entity\Estimate;
+use App\Enum\MessageExtractionStatus;
 use App\Rule\RuleCode;
 use App\Rule\RuleViolation;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,7 +21,61 @@ final readonly class ChatMessageRepository
     public function get(int $id): ChatMessage
     {
         return $this->entityManager->find(ChatMessage::class, $id)
-            ?? throw new RuleViolation(RuleCode::NotFound, 'Повідомлення не знайдено.');
+            ?? throw self::notFound();
+    }
+
+    /**
+     * Does not load the message: it has to be read after the estimate is locked.
+     */
+    public function estimateIdOf(int $id): int
+    {
+        $estimateId = $this->entityManager->getConnection()->fetchOne('SELECT estimate_id FROM chat_message WHERE id = ?', [$id]);
+
+        return \is_int($estimateId) ? $estimateId : throw self::notFound();
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return array<int, ChatMessage> by id
+     */
+    public function byIds(array $ids): array
+    {
+        $messages = [];
+        foreach ($this->entityManager->getRepository(ChatMessage::class)->findBy(['id' => $ids]) as $message) {
+            $messages[(int) $message->id] = $message;
+        }
+
+        return $messages;
+    }
+
+    /**
+     * The oldest first: a correction must not be sent before the message that it corrects.
+     *
+     * @return list<ChatMessage>
+     */
+    public function toExtract(int $estimateId, int $limit): array
+    {
+        return $this->entityManager->getRepository(ChatMessage::class)->findBy(self::unprocessed($estimateId), ['sentAt' => 'ASC', 'id' => 'ASC'], $limit);
+    }
+
+    public function countToExtract(int $estimateId): int
+    {
+        return $this->entityManager->getRepository(ChatMessage::class)->count(self::unprocessed($estimateId));
+    }
+
+    /**
+     * Without linked forwards: they only repeat their originals.
+     *
+     * @return list<ChatMessage> the oldest first
+     */
+    public function latestProcessed(int $estimateId, int $limit): array
+    {
+        return array_reverse($this->entityManager->getRepository(ChatMessage::class)->findBy(
+            ['estimate' => $estimateId, 'extractionStatus' => MessageExtractionStatus::Done, 'forwardOfMessage' => null],
+            ['sentAt' => 'DESC', 'id' => 'DESC'],
+            $limit,
+        ));
     }
 
     /**
@@ -99,5 +154,18 @@ final readonly class ChatMessageRepository
     public function add(ChatMessage $message): void
     {
         $this->entityManager->persist($message);
+    }
+
+    /**
+     * @return array{estimate: int, extractionStatus: list<MessageExtractionStatus>}
+     */
+    private static function unprocessed(int $estimateId): array
+    {
+        return ['estimate' => $estimateId, 'extractionStatus' => [MessageExtractionStatus::Pending, MessageExtractionStatus::Failed]];
+    }
+
+    private static function notFound(): RuleViolation
+    {
+        return new RuleViolation(RuleCode::NotFound, 'Повідомлення не знайдено.');
     }
 }

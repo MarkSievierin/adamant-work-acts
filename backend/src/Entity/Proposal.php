@@ -112,14 +112,27 @@ final class Proposal
     /**
      * Names the work for the engineer: one message can have several proposals.
      */
-    private function summary(): string
+    public function summary(): string
     {
-        $name = $this->estimateLine->name ?? $this->description ?? 'робота без опису';
+        $work = $this;
+        while (null !== $work->relatedProposal && !$work->namesItsWork()) {
+            $work = $work->relatedProposal;
+        }
+        $name = $work->estimateLine->name ?? $work->description ?? 'робота без опису';
         if (null === $this->qty) {
             return $name;
         }
 
-        return rtrim(\sprintf('%s, %s %s', $name, Decimal::format($this->qty), $this->estimateLine->unit ?? $this->unit));
+        return rtrim(\sprintf('%s, %s %s', $name, Decimal::format($this->qty), $work->estimateLine->unit ?? $this->unit ?? $work->unit));
+    }
+
+    /**
+     * A correction often says only the quantity. A question with a reference is a correction to zero,
+     * so its text is about another proposal.
+     */
+    private function namesItsWork(): bool
+    {
+        return null !== $this->estimateLine || (null !== $this->description && ProposalKind::Question !== $this->kind);
     }
 
     private static function alreadyDecided(): RuleViolation

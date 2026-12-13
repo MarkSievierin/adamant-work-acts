@@ -10,6 +10,7 @@ use App\Application\Act\ComposeAct;
 use App\Application\Chat\ImportChat;
 use App\Application\EstimateTransaction;
 use App\Application\Volume\AcceptExtraWork;
+use App\Application\Volume\AddProposal;
 use App\Application\Volume\AgreeWithDuplicate;
 use App\Application\Volume\ChangeConfirmedWork;
 use App\Application\Volume\ConfirmProposal;
@@ -81,6 +82,7 @@ final class EstimateLockTest extends DatabaseTestCase
 
         yield 'transaction' => [static fn (self $test) => $container()->get(EstimateTransaction::class)->run($test->estimate->estimateId, static fn () => null)];
         yield 'import a chat' => [static fn (self $test) => $container()->get(ImportChat::class)($test->estimate->estimateId, 'chat.json', (string) file_get_contents(__DIR__.'/../../data/povidomlennya.json'))];
+        yield 'add by hand' => [static fn (self $test) => $container()->get(AddProposal::class)($test->estimate->messageId, $test->estimate->lineId, new Number(5))];
         yield 'confirm' => [static fn (self $test) => $container()->get(ConfirmProposal::class)($test->estimate->proposalId)];
         yield 'reject' => [static fn (self $test) => $container()->get(RejectProposal::class)($test->estimate->proposalId)];
         yield 'change' => [static fn (self $test) => $container()->get(ChangeConfirmedWork::class)($test->estimate->workId)];

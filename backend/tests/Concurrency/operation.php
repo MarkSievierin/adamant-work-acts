@@ -10,12 +10,17 @@ declare(strict_types=1);
 use App\Application\Act\ChangeActStatus;
 use App\Application\Act\ComposeAct;
 use App\Application\Chat\ImportChat;
+use App\Application\Extraction\ExtractProposals;
+use App\Application\Volume\AddProposal;
 use App\Application\Volume\ChangeConfirmedWork;
 use App\Application\Volume\RejectProposal;
 use App\Enum\ActStatus;
+use App\Extraction\NotConnectedModel;
 use App\Kernel;
 use App\Rule\RuleViolation;
+use App\Tests\Extraction\WaitingModel;
 use BcMath\Number;
+use Doctrine\DBAL\Connection;
 
 require dirname(__DIR__).'/bootstrap.php';
 
@@ -28,6 +33,7 @@ $_SERVER['SHELL_VERBOSITY'] = -1;
 $kernel = new Kernel('test', true);
 $kernel->boot();
 $container = $kernel->getContainer()->get('test.service_container');
+$container->set(NotConnectedModel::class, new WaitingModel($container->get(Connection::class)));
 
 $service = static function (string $class) use ($container): callable {
     $service = $container->get($class);
@@ -45,6 +51,8 @@ try {
             [['estimateLineId' => (int) $lineId, 'qty' => new Number(20)]],
         ),
         'import' => $service(ImportChat::class)((int) $id, 'chat.json', (string) file_get_contents(dirname(__DIR__, 2).'/data/povidomlennya.json')),
+        'extract' => $service(ExtractProposals::class)((int) $id),
+        'add' => $service(AddProposal::class)((int) $id, (int) $lineId, new Number(40)),
         'agree' => $service(ChangeActStatus::class)((int) $id, ActStatus::Agreed),
         'cancel' => $service(ChangeActStatus::class)((int) $id, ActStatus::Cancelled),
         'reject' => $service(RejectProposal::class)((int) $id),

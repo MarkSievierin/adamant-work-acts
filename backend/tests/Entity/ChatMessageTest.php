@@ -39,4 +39,18 @@ final class ChatMessageTest extends TestCase
         self::assertSame(MessageExtractionStatus::Done, $message->extractionStatus);
         self::assertSame(MessageProcessor::Model, $message->processedBy);
     }
+
+    public function testProcessedMessageDoesNotFail(): void
+    {
+        $estimate = new Estimate('Test', 'UAH', new Number('0.20'));
+        $now = new \DateTimeImmutable('2026-12-07T18:00:00+02:00');
+        $message = new ChatMessage($estimate, new ChatImport($estimate, 'chat.json', $now), 'Test', 'm05', 'petro', $now, 'Текст');
+
+        $message->fail();
+        self::assertSame(MessageExtractionStatus::Failed, $message->extractionStatus);
+
+        $message->finish(MessageProcessor::Engineer);
+        $message->fail();
+        self::assertSame(MessageExtractionStatus::Done, $message->extractionStatus);
+    }
 }

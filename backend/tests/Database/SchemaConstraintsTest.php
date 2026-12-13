@@ -7,6 +7,7 @@ namespace App\Tests\Database;
 use App\Enum\ActStatus;
 use App\Enum\ExtractionRunStatus;
 use App\Enum\MessageExtractionStatus;
+use App\Enum\MessageOutcome;
 use App\Enum\MessageProcessor;
 use App\Enum\ProposalKind;
 use App\Enum\ProposalStatus;
@@ -28,6 +29,7 @@ final class SchemaConstraintsTest extends DatabaseTestCase
     private int $lineId;
     private int $messageId;
     private int $proposalId;
+    private int $runId;
 
     protected function setUp(): void
     {
@@ -38,6 +40,7 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         $this->insert('chat_import', ['estimate_id' => $this->estimateId, 'filename' => 'chat.json', 'created_at' => self::NOW]);
         $this->messageId = $this->insert('chat_message', $this->row('chat_message'));
         $this->proposalId = $this->insert('proposal', $this->row('proposal'));
+        $this->runId = $this->insert('extraction_run', $this->row('extraction_run'));
     }
 
     /**
@@ -84,6 +87,10 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'failed message' => ['chat_message', ['external_id' => 'm02', 'extraction_status' => 'failed']];
         yield 'processed message' => ['chat_message', ['external_id' => 'm02', 'extraction_status' => 'done', 'processed_by' => 'engineer']];
 
+        yield 'partly saved run' => ['extraction_run', ['status' => 'partial']];
+        yield 'message of a run' => ['extraction_run_message', []];
+        yield 'failed message of a run' => ['extraction_run_message', ['outcome' => 'failed', 'error' => 'Немає результату']];
+
         yield 'extra work without a quantity' => ['proposal', ['kind' => 'extra', 'estimate_line_id' => null, 'qty' => null, 'description' => 'Датчики руху']];
         yield 'question with a quantity only' => ['proposal', ['kind' => 'question', 'estimate_line_id' => null, 'qty' => '45', 'description' => 'Який кабель?']];
         yield 'question with an estimate line only' => ['proposal', ['kind' => 'question', 'qty' => null, 'description' => 'Скільки розеток?']];
@@ -110,6 +117,9 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'processed message without a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'extraction_status' => 'done']];
         yield 'pending message with a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'processed_by' => 'model']];
         yield 'failed message with a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'extraction_status' => 'failed', 'processed_by' => 'model']];
+
+        yield 'message failed without a reason' => ['chk_extraction_run_message_error', 'extraction_run_message', ['outcome' => 'failed']];
+        yield 'saved message with an error' => ['chk_extraction_run_message_error', 'extraction_run_message', ['error' => 'Немає результату']];
 
         yield 'work without an estimate line' => ['chk_proposal_work', 'proposal', ['estimate_line_id' => null]];
         yield 'work without a quantity' => ['chk_proposal_work', 'proposal', ['qty' => null]];
@@ -146,6 +156,16 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'act line with zero quantity' => ['chk_act_line_qty', 'act_line', ['qty' => '0', 'amount' => '0']];
         yield 'act line with a negative price' => ['chk_act_line_price', 'act_line', ['qty' => '1', 'price' => '-1', 'amount' => '-1']];
         yield 'act line amount rounded down' => ['chk_act_line_amount', 'act_line', ['amount' => '598.88']];
+    }
+
+    public function testMessageIsInARunOnce(): void
+    {
+        $this->insert('extraction_run_message', $this->row('extraction_run_message'));
+
+        $this->expectException(DriverException::class);
+        $this->expectExceptionMessageMatches('/"uniq_extraction_run_message"/');
+
+        $this->insert('extraction_run_message', $this->row('extraction_run_message'));
     }
 
     public function testProposalHasOneActiveConfirmation(): void
@@ -217,6 +237,7 @@ final class SchemaConstraintsTest extends DatabaseTestCase
     {
         yield 'act status' => ['chk_act_status', ActStatus::class];
         yield 'run status' => ['chk_extraction_run_status', ExtractionRunStatus::class];
+        yield 'outcome of a message' => ['chk_extraction_run_message_outcome', MessageOutcome::class];
         yield 'message status' => ['chk_chat_message_extraction_status', MessageExtractionStatus::class];
         yield 'message source' => ['chk_chat_message_processed_by', MessageProcessor::class];
         yield 'proposal kind' => ['chk_proposal_kind', ProposalKind::class];
@@ -243,6 +264,8 @@ final class SchemaConstraintsTest extends DatabaseTestCase
                 'chat_message_id' => $this->messageId, 'kind' => 'work', 'estimate_line_id' => $this->lineId, 'qty' => '40',
                 'approximate' => 'false', 'status' => 'pending', 'created_at' => self::NOW,
             ],
+            'extraction_run' => ['estimate_id' => $this->estimateId, 'model' => 'test', 'status' => 'ok', 'created_at' => self::NOW],
+            'extraction_run_message' => ['extraction_run_id' => $this->runId, 'chat_message_id' => $this->messageId, 'outcome' => 'saved'],
             'confirmed_work' => ['proposal_id' => $this->proposalId, 'estimate_line_id' => $this->lineId, 'qty' => '40', 'confirmed_at' => self::NOW],
             'extra_work' => ['proposal_id' => $this->proposalId, 'description' => '3 датчики руху', 'unit' => 'шт', 'qty' => '3', 'created_at' => self::NOW],
             'act' => [
