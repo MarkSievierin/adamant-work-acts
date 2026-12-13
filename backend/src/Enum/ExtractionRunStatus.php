@@ -9,6 +9,8 @@ namespace App\Enum;
  */
 enum ExtractionRunStatus: string
 {
+    case Queued = 'queued';
+    case Running = 'running';
     case Ok = 'ok';
     case Partial = 'partial';
     case Failed = 'failed';

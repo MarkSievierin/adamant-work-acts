@@ -6,7 +6,6 @@ namespace App\Application\Extraction;
 
 use App\Application\EstimateTransaction;
 use App\Entity\ChatMessage;
-use App\Entity\Estimate;
 use App\Entity\EstimateLine;
 use App\Entity\ExtractionRun;
 use App\Entity\ExtractionRunMessage;
@@ -33,9 +32,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
- * Asks the model about the messages that are not processed yet and saves its answer as proposals.
+ * Works on a queued run: asks the model about the messages that are not processed yet
+ * and saves its answer as proposals.
  *
- * The model takes seconds, so it is asked without a lock. Meanwhile the engineer or another run may process
+ * The model takes seconds, so it is asked without a lock. Meanwhile the engineer may process
  * the same messages, so under the lock their status is read again.
  */
 final readonly class ExtractProposals
@@ -53,16 +53,19 @@ final readonly class ExtractProposals
     ) {
     }
 
-    /**
-     * @return ExtractionResult|null null when there is nothing to extract
-     */
-    public function __invoke(int $estimateId): ?ExtractionResult
+    public function __invoke(int $runId): ExtractionResult
     {
+        $estimateId = $this->runs->estimateIdOf($runId);
+        $this->transaction->run($estimateId, fn () => $this->runs->get($runId)->start($this->model->name(), $this->clock->now()));
+
         // Entities read earlier may be stale, and Doctrine would not read them again.
         $this->entityManager->clear();
         $request = $this->requests->build($estimateId);
         if (null === $request) {
-            return null;
+            // The engineer has processed everything while the run was queued.
+            $this->transaction->run($estimateId, fn () => $this->runs->get($runId)->finish(ExtractionRunStatus::Ok, null, null, $this->clock->now()));
+
+            return new ExtractionResult($runId, ExtractionRunStatus::Ok, null, 0, [], 0, 0);
         }
         $notSent = max(0, $this->messages->countToExtract($estimateId) - \count($request->messages));
 
@@ -76,18 +79,16 @@ final readonly class ExtractProposals
 
         return $this->transaction->run(
             $estimateId,
-            fn (Estimate $estimate) => $this->save($estimate, $request, $raw, $answer, $error, $notSent),
+            fn () => $this->save($this->runs->get($runId), $request, $raw, $answer, $error, $notSent),
         );
     }
 
     /**
      * @param ParsedAnswer|null $answer null together with an error for the whole run
      */
-    private function save(Estimate $estimate, ExtractionRequest $request, ?string $raw, ?ParsedAnswer $answer, ?string $error, int $notSent): ExtractionResult
+    private function save(ExtractionRun $run, ExtractionRequest $request, ?string $raw, ?ParsedAnswer $answer, ?string $error, int $notSent): ExtractionResult
     {
         $storedRaw = null === $raw ? null : StorableText::of($raw);
-        $run = new ExtractionRun($estimate, $this->model->name(), ExtractionRunStatus::Ok, null, $storedRaw, $this->clock->now());
-        $this->runs->add($run);
 
         $messages = $this->messages->byIds(array_column($request->messages, 'message'));
         $saved = $failures = [];
@@ -124,6 +125,8 @@ final readonly class ExtractProposals
                 default => ExtractionRunStatus::Partial,
             },
             self::remarks($error, $raw !== $storedRaw, $answer),
+            $storedRaw,
+            $this->clock->now(),
         );
         $this->entityManager->flush();
 

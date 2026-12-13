@@ -4,58 +4,31 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Application\Extraction\ExtractProposals;
-use App\Enum\ExtractionRunStatus;
+use App\Application\Extraction\QueueExtraction;
 use App\Repository\EstimateRepository;
 use App\Rule\RuleViolation;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-#[AsCommand('app:extract-proposals', 'Asks the language model about the messages that are not processed yet. Safe to run again.')]
+#[AsCommand('app:extract-proposals', 'Queues an extraction of the messages that are not processed yet. The worker does it.')]
 final readonly class ExtractProposalsCommand
 {
-    public function __construct(private ExtractProposals $extractProposals, private EstimateRepository $estimates)
+    public function __construct(private QueueExtraction $queueExtraction, private EstimateRepository $estimates)
     {
     }
 
     public function __invoke(SymfonyStyle $io): int
     {
         try {
-            $result = ($this->extractProposals)($this->estimates->onlyId());
+            $id = ($this->queueExtraction)($this->estimates->onlyId());
         } catch (RuleViolation $violation) {
             $io->error($violation->getMessage());
 
             return Command::FAILURE;
         }
-        if (null === $result) {
-            $io->writeln('Nothing to extract: all messages are processed.');
+        $io->writeln(null === $id ? 'Nothing to extract: all messages are processed.' : \sprintf('Run %d is queued.', $id));
 
-            return Command::SUCCESS;
-        }
-
-        $io->writeln(\sprintf(
-            'Run %d: %s. Messages saved: %d, failed: %d, processed meanwhile: %d, left for the next run: %d.',
-            $result->runId,
-            $result->status->value,
-            $result->saved,
-            \count($result->failures),
-            $result->skipped,
-            $result->notSent,
-        ));
-        if (null !== $result->error) {
-            $io->warning($result->error);
-        }
-        // Without an answer all messages have the same reason.
-        $messages = [];
-        foreach ($result->failures as $failure) {
-            $messages[$failure->reason][] = \sprintf('%s (%s)', $failure->externalId, $failure->chat);
-        }
-        foreach ($messages as $reason => $names) {
-            $io->writeln(OutputFormatter::escape(\sprintf('%s: %s', implode(', ', $names), $reason)));
-        }
-
-        return \in_array($result->status, [ExtractionRunStatus::Ok, ExtractionRunStatus::Partial], true) ? Command::SUCCESS : Command::FAILURE;
+        return Command::SUCCESS;
     }
 }

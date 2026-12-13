@@ -11,7 +11,7 @@ use App\Tests\Extraction\FakeModel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
-final class ExtractProposalsCommandTest extends VolumeTestCase
+final class ExtractionWorkerCommandTest extends VolumeTestCase
 {
     /**
      * No fake here: this is how the application works without a key.
@@ -20,7 +20,7 @@ final class ExtractProposalsCommandTest extends VolumeTestCase
     {
         $this->pendingMessage('m03');
 
-        $output = $this->extract(1);
+        $output = $this->extract();
 
         self::assertStringContainsString('failed. Messages saved: 0, failed: 1, processed meanwhile: 0, left for the next run: 0.', $output);
         self::assertStringContainsString('Мовну модель не підключено', $output);
@@ -37,7 +37,7 @@ final class ExtractProposalsCommandTest extends VolumeTestCase
         $this->pendingMessage('m07');
         $this->answer(\sprintf('{"messages": [{"message": %d, "proposals": [{"kind": "work", "line": 1, "qty": 35}]}]}', $saved));
 
-        $output = $this->extract(0);
+        $output = $this->extract();
 
         self::assertStringContainsString('partial. Messages saved: 1, failed: 1', $output);
         self::assertStringContainsString('m07 (Чат): У відповіді моделі немає результату', $output);
@@ -49,7 +49,7 @@ final class ExtractProposalsCommandTest extends VolumeTestCase
         $this->pendingMessage('m07');
         $this->answer("\xD0");
 
-        $output = $this->extract(1);
+        $output = $this->extract();
 
         self::assertSame(1, substr_count($output, 'm03'));
         self::assertStringContainsString('m03 (Чат), m07 (Чат): Відповідь моделі', $output);
@@ -60,7 +60,7 @@ final class ExtractProposalsCommandTest extends VolumeTestCase
         $this->pendingMessage('<fg=bad>m03</>');
         $this->answer('{"messages": []}');
 
-        self::assertStringContainsString('<fg=bad>m03</> (Чат)', $this->extract(1));
+        self::assertStringContainsString('<fg=bad>m03</> (Чат)', $this->extract());
     }
 
     public function testErrorOfTheModelIsShownAsItIs(): void
@@ -68,12 +68,35 @@ final class ExtractProposalsCommandTest extends VolumeTestCase
         $this->pendingMessage('m03');
         $this->answer(new ModelUnavailable('<fg=bad>timeout</>'));
 
-        self::assertStringContainsString('[WARNING] <fg=bad>timeout</>', $this->extract(1));
+        self::assertStringContainsString('[WARNING] <fg=bad>timeout</>', $this->extract());
     }
 
-    public function testNothingToExtract(): void
+    public function testNothingIsQueued(): void
     {
-        self::assertStringContainsString('Nothing to extract', $this->extract(0));
+        $this->pendingMessage('m03');
+
+        self::assertStringNotContainsString('Run', $this->runCommand('app:extraction-worker', ['--once' => true]));
+        self::assertSame('pending', $this->connection->fetchOne('SELECT extraction_status FROM chat_message'));
+    }
+
+    public function testAnInterruptedRunIsReported(): void
+    {
+        $this->connection->insert('extraction_run', [
+            'estimate_id' => $this->estimateId(), 'status' => 'running', 'model' => 'test',
+            'created_at' => '2026-12-01T18:10:00+02:00', 'started_at' => '2026-12-01T18:10:01+02:00',
+        ]);
+
+        self::assertStringContainsString('was interrupted', $this->runCommand('app:extraction-worker', ['--once' => true]));
+        self::assertSame('failed', $this->connection->fetchOne('SELECT status FROM extraction_run'));
+    }
+
+    public function testStartWithoutMessagesAndASecondStart(): void
+    {
+        self::assertStringContainsString('Nothing to extract', $this->runCommand('app:extract-proposals'));
+
+        $this->pendingMessage('m03');
+        self::assertStringContainsString('is queued', $this->runCommand('app:extract-proposals'));
+        self::assertStringContainsString('Розбір уже триває', $this->runCommand('app:extract-proposals', expectedExitCode: 1));
     }
 
     private function answer(string|ModelUnavailable $answer): void
@@ -95,11 +118,21 @@ final class ExtractProposalsCommandTest extends VolumeTestCase
         return (int) $this->connection->lastInsertId();
     }
 
-    private function extract(int $expectedExitCode): string
+    private function extract(): string
+    {
+        $this->runCommand('app:extract-proposals');
+
+        return $this->runCommand('app:extraction-worker', ['--once' => true]);
+    }
+
+    /**
+     * @param array<string, bool> $input
+     */
+    private function runCommand(string $command, array $input = [], int $expectedExitCode = 0): string
     {
         self::assertNotNull(self::$kernel);
-        $tester = new CommandTester((new Application(self::$kernel))->find('app:extract-proposals'));
-        self::assertSame($expectedExitCode, $tester->execute([]), $tester->getDisplay());
+        $tester = new CommandTester((new Application(self::$kernel))->find($command));
+        self::assertSame($expectedExitCode, $tester->execute($input), $tester->getDisplay());
 
         return $tester->getDisplay();
     }

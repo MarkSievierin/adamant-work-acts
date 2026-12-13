@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Extraction;
 
-use App\Application\Extraction\ExtractProposals;
+use App\Application\Extraction\QueueExtraction;
 use App\Application\Volume\AddProposal;
 use App\Enum\ExtractionRunStatus;
 use App\Extraction\ModelUnavailable;
@@ -172,7 +172,7 @@ final class ExtractProposalsTest extends ExtractionTestCase
     {
         $this->message('m03');
 
-        self::assertNull($this->service(ExtractProposals::class)($this->estimateId()));
+        self::assertNull($this->service(QueueExtraction::class)($this->estimateId()));
 
         self::assertSame([], $this->model->requests);
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM extraction_run'));
@@ -230,18 +230,17 @@ final class ExtractProposalsTest extends ExtractionTestCase
         $this->assertMessage($m03, 'done', 'engineer', 1);
     }
 
-    public function testFailureAfterASuccessOfAnotherRun(): void
+    public function testAFailureDoesNotReopenAProcessedMessage(): void
     {
         $m02 = $this->pending('m02');
-        $this->model->willAnswer(function (): string {
-            $this->extract();
+        $this->model->willAnswer(function () use ($m02): string {
+            $this->addByHand($m02);
 
             throw new ModelUnavailable('Немає мережі');
         });
-        $this->model->willAnswer(self::answer([$m02 => [self::work(15, 140)]]));
 
         $this->assertRun($this->extract()->runId, 'failed', [$m02 => 'skipped']);
-        $this->assertMessage($m02, 'done', 'model', 1);
+        $this->assertMessage($m02, 'done', 'engineer', 1);
     }
 
     public function testOnlyTheRestCountsWhenAPartWasProcessedMeanwhile(): void
@@ -289,7 +288,7 @@ final class ExtractProposalsTest extends ExtractionTestCase
         $m03 = $this->pending('m03');
         $this->connection->insert('estimate', ['object_name' => 'Інший', 'currency' => 'UAH', 'vat_rate' => '0.20']);
 
-        self::assertNull($this->service(ExtractProposals::class)($this->estimateId()));
+        self::assertNull($this->service(QueueExtraction::class)($this->estimateId()));
         $this->assertMessage($m03, 'pending', null, 0);
     }
 

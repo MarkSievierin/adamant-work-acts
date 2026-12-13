@@ -87,6 +87,8 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'failed message' => ['chat_message', ['external_id' => 'm02', 'extraction_status' => 'failed']];
         yield 'processed message' => ['chat_message', ['external_id' => 'm02', 'extraction_status' => 'done', 'processed_by' => 'engineer']];
 
+        yield 'queued run' => ['extraction_run', ['status' => 'queued', 'model' => null, 'started_at' => null, 'finished_at' => null]];
+        yield 'running run' => ['extraction_run', ['status' => 'running', 'finished_at' => null]];
         yield 'partly saved run' => ['extraction_run', ['status' => 'partial']];
         yield 'message of a run' => ['extraction_run_message', []];
         yield 'failed message of a run' => ['extraction_run_message', ['outcome' => 'failed', 'error' => 'Немає результату']];
@@ -118,6 +120,12 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'pending message with a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'processed_by' => 'model']];
         yield 'failed message with a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'extraction_status' => 'failed', 'processed_by' => 'model']];
 
+        yield 'queued run with a start' => ['chk_extraction_run_started', 'extraction_run', ['status' => 'queued', 'model' => null, 'finished_at' => null]];
+        yield 'queued run with a model' => ['chk_extraction_run_started', 'extraction_run', ['status' => 'queued', 'started_at' => null, 'finished_at' => null]];
+        yield 'running run without a start' => ['chk_extraction_run_started', 'extraction_run', ['status' => 'running', 'started_at' => null, 'finished_at' => null]];
+        yield 'running run without a model' => ['chk_extraction_run_started', 'extraction_run', ['status' => 'running', 'model' => null, 'finished_at' => null]];
+        yield 'running run with an end' => ['chk_extraction_run_finished', 'extraction_run', ['status' => 'running']];
+        yield 'finished run without an end' => ['chk_extraction_run_finished', 'extraction_run', ['finished_at' => null]];
         yield 'message failed without a reason' => ['chk_extraction_run_message_error', 'extraction_run_message', ['outcome' => 'failed']];
         yield 'saved message with an error' => ['chk_extraction_run_message_error', 'extraction_run_message', ['error' => 'Немає результату']];
 
@@ -166,6 +174,17 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         $this->expectExceptionMessageMatches('/"uniq_extraction_run_message"/');
 
         $this->insert('extraction_run_message', $this->row('extraction_run_message'));
+    }
+
+    public function testEstimateHasOneActiveRun(): void
+    {
+        $active = [...$this->row('extraction_run'), 'status' => 'running', 'finished_at' => null];
+        $this->insert('extraction_run', $active);
+
+        $this->expectException(DriverException::class);
+        $this->expectExceptionMessageMatches('/"uniq_extraction_run_active"/');
+
+        $this->insert('extraction_run', [...$active, 'status' => 'queued', 'model' => null, 'started_at' => null]);
     }
 
     public function testProposalHasOneActiveConfirmation(): void
@@ -264,7 +283,7 @@ final class SchemaConstraintsTest extends DatabaseTestCase
                 'chat_message_id' => $this->messageId, 'kind' => 'work', 'estimate_line_id' => $this->lineId, 'qty' => '40',
                 'approximate' => 'false', 'status' => 'pending', 'created_at' => self::NOW,
             ],
-            'extraction_run' => ['estimate_id' => $this->estimateId, 'model' => 'test', 'status' => 'ok', 'created_at' => self::NOW],
+            'extraction_run' => ['estimate_id' => $this->estimateId, 'model' => 'test', 'status' => 'ok', 'created_at' => self::NOW, 'started_at' => self::NOW, 'finished_at' => self::NOW],
             'extraction_run_message' => ['extraction_run_id' => $this->runId, 'chat_message_id' => $this->messageId, 'outcome' => 'saved'],
             'confirmed_work' => ['proposal_id' => $this->proposalId, 'estimate_line_id' => $this->lineId, 'qty' => '40', 'confirmed_at' => self::NOW],
             'extra_work' => ['proposal_id' => $this->proposalId, 'description' => '3 датчики руху', 'unit' => 'шт', 'qty' => '3', 'created_at' => self::NOW],
