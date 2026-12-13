@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Runs one operation as a separate process: a request of the engineer without HTTP.
+ * Prints "ok", the code of the refusal, or the text of an unexpected error.
+ */
+
+use App\Application\Act\ChangeActStatus;
+use App\Application\Act\ComposeAct;
+use App\Application\Volume\ChangeConfirmedWork;
+use App\Application\Volume\RejectProposal;
+use App\Enum\ActStatus;
+use App\Kernel;
+use App\Rule\RuleViolation;
+use BcMath\Number;
+
+require dirname(__DIR__).'/bootstrap.php';
+
+[, $operation, $id, $lineId] = $_SERVER['argv'];
+
+// Without this the log of SQL queries gets into the output. PHPUnit does the same.
+$_SERVER['SHELL_VERBOSITY'] = -1;
+
+// Always the test database, whatever the environment says.
+$kernel = new Kernel('test', true);
+$kernel->boot();
+$container = $kernel->getContainer()->get('test.service_container');
+
+$service = static function (string $class) use ($container): callable {
+    $service = $container->get($class);
+    assert(is_callable($service));
+
+    return $service;
+};
+
+try {
+    match ($operation) {
+        'compose' => $service(ComposeAct::class)(
+            (int) $id,
+            new DateTimeImmutable('2026-11-30'),
+            new DateTimeImmutable('2026-12-07'),
+            [['estimateLineId' => (int) $lineId, 'qty' => new Number(20)]],
+        ),
+        'agree' => $service(ChangeActStatus::class)((int) $id, ActStatus::Agreed),
+        'cancel' => $service(ChangeActStatus::class)((int) $id, ActStatus::Cancelled),
+        'reject' => $service(RejectProposal::class)((int) $id),
+        'reduce' => $service(ChangeConfirmedWork::class)((int) $id, null, new Number(10)),
+        default => throw new LogicException('Unknown operation '.$operation),
+    };
+    echo 'ok';
+} catch (RuleViolation $violation) {
+    echo $violation->rule->value;
+} catch (Throwable $error) {
+    echo $error::class.': '.$error->getMessage();
+}

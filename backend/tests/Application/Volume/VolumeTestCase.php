@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Volume;
 
+use App\Application\Act\ChangeActStatus;
+use App\Application\Act\ComposeAct;
 use App\Application\ReferenceData\LoadEstimate;
 use App\Application\Volume\ConfirmProposal;
+use App\Enum\ActStatus;
 use App\Enum\ProposalKind;
 use App\Number\Decimal;
 use App\Rule\RuleCode;
@@ -15,7 +18,7 @@ use BcMath\Number;
 
 /**
  * Works on the real estimate of the task. Rows that other parts of the system
- * would create (messages, proposals, acts) are put into the database directly.
+ * would create (messages, proposals) are put into the database directly.
  */
 abstract class VolumeTestCase extends DatabaseTestCase
 {
@@ -107,21 +110,38 @@ abstract class VolumeTestCase extends DatabaseTestCase
         );
     }
 
-    protected function actHolds(int $line, string $qty, string $status = 'draft'): void
+    /**
+     * @param array<int, string> $lines quantities by the numbers of the estimate lines
+     */
+    protected function compose(array $lines, string $from = '2026-11-30', string $to = '2026-12-07'): int
     {
-        $this->connection->insert('act', [
-            'estimate_id' => $this->estimateId(),
-            'number' => 1 + (int) $this->connection->fetchOne('SELECT count(*) FROM act'),
-            'date_from' => '2026-11-30', 'date_to' => '2026-12-07', 'status' => $status, 'vat_rate' => '0.20',
-            'total_without_vat' => '0', 'vat' => '0', 'total_with_vat' => '0', 'created_at' => self::NOW,
-            'sent_at' => \in_array($status, ['sent', 'agreed'], true) ? self::NOW : null,
-            'agreed_at' => 'agreed' === $status ? self::NOW : null,
-            'cancelled_at' => 'cancelled' === $status ? self::NOW : null,
-        ]);
-        $this->connection->insert('act_line', [
-            'act_id' => $this->connection->lastInsertId(), 'estimate_line_id' => $this->lineId($line), 'line_no' => 1,
-            'name' => 'Test', 'unit' => 'м', 'qty' => $qty, 'price' => '0', 'amount' => '0',
-        ]);
+        $requested = [];
+        foreach ($lines as $line => $qty) {
+            $requested[] = ['estimateLineId' => $this->lineId($line), 'qty' => Decimal::parse($qty, Decimal::QTY_SCALE)];
+        }
+
+        return $this->composeLines($requested, from: $from, to: $to);
+    }
+
+    /**
+     * @param list<array{estimateLineId: int, qty: Number}> $lines
+     */
+    protected function composeLines(array $lines, ?int $estimateId = null, string $from = '2026-11-30', string $to = '2026-12-07'): int
+    {
+        return $this->service(ComposeAct::class)($estimateId ?? $this->estimateId(), new \DateTimeImmutable($from), new \DateTimeImmutable($to), $lines);
+    }
+
+    protected function actHolds(int $line, string $qty, ActStatus $status = ActStatus::Draft): void
+    {
+        $act = $this->compose([$line => $qty]);
+        $path = match ($status) {
+            ActStatus::Draft => [],
+            ActStatus::Sent, ActStatus::Cancelled => [$status],
+            ActStatus::Agreed => [ActStatus::Sent, $status],
+        };
+        foreach ($path as $step) {
+            $this->service(ChangeActStatus::class)($act, $step);
+        }
     }
 
     protected function assertConfirmed(int $line, string $expected): void

@@ -4,7 +4,7 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
-**Status:** the application starts, creates the database and loads the estimate. The rules of confirming volume are implemented and tested. Acts, the import of the chat, the API and the screen are not ready yet.
+**Status:** the application starts, creates the database and loads the estimate. The rules of confirming volume and of acts are implemented and tested. The import of the chat, the API and the screen are not ready yet.
 
 ## Run
 

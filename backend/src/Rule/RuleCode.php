@@ -22,4 +22,10 @@ enum RuleCode: string
     case DuplicateClosed = 'duplicate_closed';
     case NotDuplicate = 'not_duplicate';
     case ExtraWorkAccepted = 'extra_work_accepted';
+    case InvalidPrice = 'invalid_price';
+    case InvalidPeriod = 'invalid_period';
+    case EmptyAct = 'empty_act';
+    case RepeatedLine = 'repeated_line';
+    case OverAvailable = 'over_available';
+    case StatusNotAllowed = 'status_not_allowed';
 }
