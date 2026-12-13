@@ -21,11 +21,12 @@ final readonly class EstimateView
     {
         $estimate = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT id, object_name, currency, vat_rate,
-                    (SELECT COALESCE(SUM(round(qty * price, 2)), 0.00) FROM estimate_line WHERE estimate_id = estimate.id) AS total_without_vat,
-                    (SELECT COALESCE(SUM(total_without_vat), 0.00) FROM act WHERE estimate_id = estimate.id AND status <> 'cancelled') AS acts_total_without_vat
+                SELECT estimate.id, estimate.object_name, estimate.currency, estimate.vat_rate,
+                    planned.total AS total_without_vat, acts.total AS acts_total_without_vat, planned.total - acts.total AS rest_without_vat
                 FROM estimate
-                WHERE id = ?
+                CROSS JOIN LATERAL (SELECT COALESCE(SUM(round(qty * price, 2)), 0.00) AS total FROM estimate_line WHERE estimate_id = estimate.id) planned
+                CROSS JOIN LATERAL (SELECT COALESCE(SUM(total_without_vat), 0.00) AS total FROM act WHERE estimate_id = estimate.id AND status <> 'cancelled') acts
+                WHERE estimate.id = ?
                 SQL,
             [$estimateId],
         );

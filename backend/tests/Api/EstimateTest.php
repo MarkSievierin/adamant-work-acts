@@ -43,12 +43,26 @@ final class EstimateTest extends ApiTestCase
         self::assertSame('33684.17', $estimate['total_without_vat']);
         // 100 × 38.47
         self::assertSame('3847.00', $estimate['acts_total_without_vat']);
+        // 33684.17 − 3847.00: the cancelled act takes nothing.
+        self::assertSame('29837.17', $estimate['rest_without_vat']);
         self::assertSame(range(1, 15), array_column($estimate['lines'], 'line_no'));
     }
 
     public function testWithoutActsTheirTotalIsZero(): void
     {
-        self::assertSame('0.00', $this->api('GET', '/estimate')['acts_total_without_vat']);
+        $estimate = $this->api('GET', '/estimate');
+
+        self::assertSame('0.00', $estimate['acts_total_without_vat']);
+        self::assertSame('33684.17', $estimate['rest_without_vat']);
+    }
+
+    public function testActsAboveTheEstimateMakeTheRestNegative(): void
+    {
+        $this->confirm($this->proposal('m01', line: 1, qty: '1000'), acknowledgedExcess: '880');
+        $this->actHolds(1, '1000');
+
+        // 33684.17 − 1000 × 38.47
+        self::assertSame('-4785.83', $this->api('GET', '/estimate')['rest_without_vat']);
     }
 
     public function testExcessOverTheEstimate(): void

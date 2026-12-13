@@ -27,10 +27,11 @@ If a spec is unclear or contradicts the request, ask instead of guessing. Valida
 - Only the worker asks the model. `QueueExtraction` creates a run, `ExtractProposals` works on it, and no run is repeated automatically: every attempt is paid.
 - The model is asked outside of a transaction, and its answer is never trusted: statuses and references are checked again under the lock.
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
-- The server checks every rule. The UI may repeat a check but never replaces it.
+- The server checks every rule. The UI shows its refusals and does not repeat the rules.
 - Every operation that changes volume or act status runs in `EstimateTransaction`. It locks the `estimate` row before anything is read. Pass ids into a use case, not entities loaded earlier.
 - A proposal and its corrections have at most one active volume, the one confirmed last. Only `VolumeLedger` writes `confirmed_work`, and only `VolumeRepository` calculates available volume.
-- Money and quantities are `numeric` in the database, `BcMath\Number` in PHP and strings in JSON. Never `float`.
+- Money and quantities are `numeric` in the database, `BcMath\Number` in PHP and strings in JSON and on the screen. Never `float` or a JavaScript `number`.
+- The screen calculates nothing and sends exactly what it shows. A cleared quantity is sent as `""`: without the field the server takes the quantity of the model.
 - A proposal may be confirmed and have no volume. Read volume from `confirmed_work`, never from the status of a proposal.
 - There is no login, as the task requires. Do not make the application available from the Internet.
 - Invariants that a database constraint can express also get a constraint in the migration.
@@ -63,7 +64,12 @@ Test-first where a rule is at stake, without dogma.
   - `Repository`: queries and locks. No interfaces: there is one implementation.
   - `Rule`: `RuleViolation` is a refusal with a code and a text in Ukrainian for the engineer. `RuleCode::group()` decides between 404, 409 and 422. `Quantity` and `Money` know what fits into the database.
   - `Number`: `Decimal::parse` is the only entry for numbers from files, requests and the model.
-- `frontend/`: React, TypeScript, Vite. Simple tables; UI texts are in Ukrainian.
+- `frontend/`: React, TypeScript, Vite, one CSS file, no libraries of components. UI texts are in Ukrainian.
+  - `api`: `client.ts` is the only place that sends requests, every problem is a `Refusal`. `types.ts` has the answers.
+  - `requests.ts`: what exactly is sent. Pure functions with tests: add new bodies there, not in components.
+  - `store.tsx`: the lists, read again together after every action, and `run`, which allows one action at a time.
+  - `ui.tsx`: questions and refusals in the place of the click. `useVolumeAction` repeats a request with the consent.
+  - `tabs`: one file for each tab. They only show and collect input. A form keeps only what the engineer has changed, the rest comes from the latest lists.
 - `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP. The `worker` container is the same image with `app:extraction-worker`: one worker, and the table `extraction_run` is its queue.
 
 ## Commands
@@ -71,7 +77,8 @@ Test-first where a rule is at stake, without dogma.
 - Tests: `docker compose run --rm --build backend-test`
 - One test: `docker compose run --rm --build backend-test sh bin/run-tests.sh --filter HealthControllerTest`
 - Code style and PHPStan: `docker compose run --rm --build backend-test composer check`
-- Type check and frontend build run as part of the image build.
+- Type check, tests and build of the frontend run as part of the image build. Alone: `npm test` and `npm run build` in `frontend/`.
+- Development of the screen: `npm run dev` in `frontend/`. It uses the API on port 8080. To keep the working database clean, start another project (`APP_PORT=8099 docker compose -p acts-dev up -d --build --wait`) and set `API_URL=http://localhost:8099`.
 
 Run the tests and `composer check` before handing work over, and report what was not checked.
 

@@ -4,7 +4,7 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
-**Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. Claude is connected as the language model. Everything is available through the API. There is no screen yet.
+**Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. Claude is connected as the language model. The engineer does the whole work in the browser.
 
 ## Run
 
@@ -31,6 +31,16 @@ ANTHROPIC_API_KEY=...
 `ANTHROPIC_MODEL` is optional, the default is `claude-opus-5-5`. Only the `worker` container gets the key. After a change run `docker compose up` again.
 
 Without a key the application works, and work is added by hand. The texts of the chat, names and roles of its members, and names and units of the estimate lines are sent to Anthropic. Prices are not.
+
+## The way of the engineer
+
+1. **Чат і розбір**: upload a chat file and start the extraction. The page follows the run by itself.
+2. **Повідомлення**: confirm, correct or reject the proposals, answer the questions, add work by hand. Only messages that wait for a decision are shown at first.
+3. **Кошторис**: planned, confirmed, taken and available volume of each line; change of a price.
+4. **Акти**: compose an act, by default from everything available, and lead it through its statuses.
+5. **Додаткові роботи**: work that is not in the estimate, with notes. It never gets into an act.
+
+The screen calculates nothing: numbers and refusals come from the server. When the server needs a consent (volume above the estimate, a forward of a counted message), the screen shows its question and repeats the request with the answer.
 
 ## Import a chat
 
@@ -66,7 +76,7 @@ All paths start with `/api`. A request with data is a JSON object with the type 
 
 | Method and path | Body | Result |
 |---|---|---|
-| `GET /estimate` | | lines with planned, confirmed, taken and available volume; totals without VAT |
+| `GET /estimate` | | lines with planned, confirmed, taken and available volume; totals without VAT: the estimate, the acts that are not cancelled, and the rest, which can be negative |
 | `PATCH /estimate-lines/{id}` | `price` | 204 |
 | `GET /messages` | | messages with their proposals and volume |
 | `POST /imports` | file in the form field `file` | counters, conflicts, warnings about counted forwards |
@@ -109,6 +119,12 @@ Code style and static analysis:
 
 ```sh
 docker compose run --rm --build backend-test composer check
+```
+
+The tests of the screen check what exactly it sends: the visible quantity, a cleared field, the consents, the lines of an act. They run together with the type check when the image is built, so a broken screen stops `docker compose up --build`. To run them alone, with Node 22.12 or newer:
+
+```sh
+cd frontend && npm ci && npm test
 ```
 
 ## Stack
