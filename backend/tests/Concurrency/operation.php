@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use App\Application\Act\ChangeActStatus;
 use App\Application\Act\ComposeAct;
+use App\Application\Chat\ImportChat;
 use App\Application\Volume\ChangeConfirmedWork;
 use App\Application\Volume\RejectProposal;
 use App\Enum\ActStatus;
@@ -43,6 +44,7 @@ try {
             new DateTimeImmutable('2026-12-07'),
             [['estimateLineId' => (int) $lineId, 'qty' => new Number(20)]],
         ),
+        'import' => $service(ImportChat::class)((int) $id, 'chat.json', (string) file_get_contents(dirname(__DIR__, 2).'/data/povidomlennya.json')),
         'agree' => $service(ChangeActStatus::class)((int) $id, ActStatus::Agreed),
         'cancel' => $service(ChangeActStatus::class)((int) $id, ActStatus::Cancelled),
         'reject' => $service(RejectProposal::class)((int) $id),

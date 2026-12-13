@@ -4,7 +4,7 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
-**Status:** the application starts, creates the database and loads the estimate. The rules of confirming volume and of acts are implemented and tested. The import of the chat, the API and the screen are not ready yet.
+**Status:** the application starts, creates the database and loads the estimate. The import of the chat and the rules of confirming volume and of acts are implemented and tested. The extraction of proposals by the model, the API and the screen are not ready yet.
 
 ## Run
 
@@ -17,6 +17,14 @@ docker compose up --build
 Open http://localhost:8080. Migrations are applied when the container starts.
 
 The defaults are for a local run. To change the port, or to set real secrets on a server, copy `.env.example` to `.env` and edit it.
+
+## Import a chat
+
+Until the screen is ready, a chat export is imported from the console. The same file can be imported again: known messages are skipped.
+
+```sh
+docker compose exec app php bin/console app:import-chat data/povidomlennya.json
+```
 
 ## Tests
 

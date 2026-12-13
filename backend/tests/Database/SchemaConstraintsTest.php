@@ -7,6 +7,7 @@ namespace App\Tests\Database;
 use App\Enum\ActStatus;
 use App\Enum\ExtractionRunStatus;
 use App\Enum\MessageExtractionStatus;
+use App\Enum\MessageProcessor;
 use App\Enum\ProposalKind;
 use App\Enum\ProposalStatus;
 use App\Tests\DatabaseTestCase;
@@ -80,6 +81,9 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'cancelled after sending' => ['act', ['status' => 'cancelled', 'sent_at' => self::NOW, 'cancelled_at' => self::NOW]];
         yield 'act for one day' => ['act', ['date_from' => '2026-12-07']];
 
+        yield 'failed message' => ['chat_message', ['external_id' => 'm02', 'extraction_status' => 'failed']];
+        yield 'processed message' => ['chat_message', ['external_id' => 'm02', 'extraction_status' => 'done', 'processed_by' => 'engineer']];
+
         yield 'extra work without a quantity' => ['proposal', ['kind' => 'extra', 'estimate_line_id' => null, 'qty' => null, 'description' => 'Датчики руху']];
         yield 'question with a quantity only' => ['proposal', ['kind' => 'question', 'estimate_line_id' => null, 'qty' => '45', 'description' => 'Який кабель?']];
         yield 'question with an estimate line only' => ['proposal', ['kind' => 'question', 'qty' => null, 'description' => 'Скільки розеток?']];
@@ -102,6 +106,10 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'estimate line without quantity' => ['chk_estimate_line_qty', 'estimate_line', ['line_no' => 2, 'qty' => '0']];
         yield 'estimate line with a negative price' => ['chk_estimate_line_price', 'estimate_line', ['line_no' => 2, 'price' => '-0.01']];
         yield 'same chat message twice' => ['uniq_chat_message_external', 'chat_message', []];
+
+        yield 'processed message without a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'extraction_status' => 'done']];
+        yield 'pending message with a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'processed_by' => 'model']];
+        yield 'failed message with a source' => ['chk_chat_message_processed_by_done', 'chat_message', ['external_id' => 'm02', 'extraction_status' => 'failed', 'processed_by' => 'model']];
 
         yield 'work without an estimate line' => ['chk_proposal_work', 'proposal', ['estimate_line_id' => null]];
         yield 'work without a quantity' => ['chk_proposal_work', 'proposal', ['qty' => null]];
@@ -210,6 +218,7 @@ final class SchemaConstraintsTest extends DatabaseTestCase
         yield 'act status' => ['chk_act_status', ActStatus::class];
         yield 'run status' => ['chk_extraction_run_status', ExtractionRunStatus::class];
         yield 'message status' => ['chk_chat_message_extraction_status', MessageExtractionStatus::class];
+        yield 'message source' => ['chk_chat_message_processed_by', MessageProcessor::class];
         yield 'proposal kind' => ['chk_proposal_kind', ProposalKind::class];
         yield 'proposal status' => ['chk_proposal_status', ProposalStatus::class];
     }

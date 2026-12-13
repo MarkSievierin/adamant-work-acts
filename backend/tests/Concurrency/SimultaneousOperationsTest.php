@@ -52,6 +52,17 @@ final class SimultaneousOperationsTest extends KernelTestCase
         $this->assertVolume(confirmed: '20', inActs: '20');
     }
 
+    public function testTwoImportsOfOneFile(): void
+    {
+        $results = $this->runTogether(['import', $this->estimate->estimateId], ['import', $this->estimate->estimateId]);
+
+        self::assertSame(['ok', 'ok'], $results);
+        self::assertSame(20, $this->connection->fetchOne(
+            "SELECT count(*) FROM chat_message WHERE estimate_id = ? AND chat = 'Вигадана 7 — монтаж'",
+            [$this->estimate->estimateId],
+        ));
+    }
+
     public function testAgreementAndCancellationOfOneAct(): void
     {
         $act = $this->estimate->addSentAct();
