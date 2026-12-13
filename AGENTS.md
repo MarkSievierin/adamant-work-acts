@@ -47,6 +47,8 @@ Test-first where a rule is at stake, without dogma.
   - `Command`, `Controller`: accept input and return output, nothing else.
   - `Import`: file formats to objects, without the database.
   - `Extraction`: the language model behind `LanguageModel`, the request, and `AnswerParser`, which checks the answer. No database.
+    `LanguageModelFactory` chooses Claude or "not connected" by the key. `AnswerSchema` and `AnswerParser` describe one format: change them together.
+    `ExtractionInstructions` has general rules only. Do not quote the messages of the task there, or a check on them proves nothing.
   - `Application`: use cases. They own the transaction and call `flush()`.
   - `Volume`: confirmed volume of a line. `VolumeLedger` writes it, `LineVolume` holds its planned, confirmed, taken and available quantities.
   - `Entity`, `Enum`: the domain and its rules.

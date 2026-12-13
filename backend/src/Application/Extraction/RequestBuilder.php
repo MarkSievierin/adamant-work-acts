@@ -27,7 +27,7 @@ use App\Repository\ProposalRepository;
 final readonly class RequestBuilder
 {
     /** A long answer would be cut and lost as a whole. */
-    private const int MESSAGES = 50;
+    private const int MESSAGES = 25;
     private const int CONTEXT = 100;
 
     public function __construct(

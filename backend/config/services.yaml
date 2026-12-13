@@ -22,6 +22,14 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
+    App\Extraction\LanguageModelFactory:
+        arguments:
+            $apiKey: '%env(ANTHROPIC_API_KEY)%'
+            $model: '%env(ANTHROPIC_MODEL)%'
+
+    App\Extraction\LanguageModel:
+        factory: ['@App\Extraction\LanguageModelFactory', 'create']
+
 when@test:
     services:
         _defaults:
@@ -41,4 +49,10 @@ when@test:
             resource: '../src/Volume/'
             exclude: '../src/Volume/LineVolume.php'
         # Public, so that a test can put a fake model in its place.
-        App\Extraction\NotConnectedModel: ~
+        App\Extraction\LanguageModel:
+            factory: ['@App\Extraction\LanguageModelFactory', 'create']
+        # Whatever the environment says, tests never send a request to a real model.
+        App\Extraction\LanguageModelFactory:
+            arguments:
+                $apiKey: ''
+                $model: 'not-used'

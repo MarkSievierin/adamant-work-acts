@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Extraction;
 
 /**
- * Stands in until a real model is connected. The application works, and a run fails like without network.
+ * Stands in when there is no key of a real model. The application works, and a run fails like without network.
  */
 final readonly class NotConnectedModel implements LanguageModel
 {

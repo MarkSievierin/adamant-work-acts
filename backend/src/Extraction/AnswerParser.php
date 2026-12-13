@@ -10,7 +10,7 @@ use App\Rule\Quantity;
 use BcMath\Number;
 
 /**
- * Checks the answer of the model before anything is saved. The format:
+ * Checks the answer of the model before anything is saved. The format, which AnswerSchema describes for the model:
  *
  *     {"messages": [{"message": 17, "proposals": [
  *         {"kind": "work", "line": 3, "qty": 40, "unit": "м", "approximate": false, "reason": "..."},
@@ -36,7 +36,7 @@ final readonly class AnswerParser
         try {
             $data = json_decode($answer, true, flags: \JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            throw new UnreadableAnswer('Відповідь моделі не вдалося прочитати: це не JSON.');
+            throw new UnreadableAnswer('Відповідь моделі не вдалося прочитати: це не JSON, або її обрізано.');
         }
         $results = \is_array($data) ? $data['messages'] ?? null : null;
         if (!\is_array($results) || !array_is_list($results)) {

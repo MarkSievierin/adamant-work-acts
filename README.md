@@ -4,7 +4,7 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
-**Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. A real language model is not connected yet, and there is no API and no screen.
+**Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. Claude is connected as the language model. There is no API and no screen yet.
 
 ## Run
 
@@ -17,6 +17,18 @@ docker compose up --build
 Open http://localhost:8080. Migrations are applied when the container starts.
 
 The defaults are for a local run. To change the port, or to set real secrets on a server, copy `.env.example` to `.env` and edit it.
+
+## Language model
+
+Create a key at https://platform.claude.com and put it into `.env` in the root of the project, which Git ignores:
+
+```
+ANTHROPIC_API_KEY=...
+```
+
+`ANTHROPIC_MODEL` is optional, the default is `claude-opus-5-5`. After a change run `docker compose up` again.
+
+Without a key the application works, and work is added by hand. The texts of the chat, names and roles of its members, and names and units of the estimate lines are sent to Anthropic. Prices are not.
 
 ## Import a chat
 
@@ -34,7 +46,9 @@ docker compose exec app php bin/console app:extract-proposals
 
 The command sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. Every run is kept in `extraction_run`: its status, the raw answer, and the outcome of each message. Failed messages are sent again with the next run.
 
-No model is connected yet, so a run fails with the text "Мовну модель не підключено" and exit code 1. The rest of the application does not depend on it. To connect a model, implement `App\Extraction\LanguageModel` and make it the only service of this interface; `AnswerParser` describes the format of the answer.
+One run takes at most 25 messages. When there is no answer, the run says why (the key, the balance, the limit of requests, a timeout, a refusal), and the exit code is 1. The rest of the application does not depend on it.
+
+The rules for the model are in `App\Extraction\ExtractionInstructions`, and the format of its answer is in `AnswerSchema`. To connect another model, implement `LanguageModel` and choose it in `LanguageModelFactory`.
 
 ## Tests
 
