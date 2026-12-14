@@ -11,6 +11,8 @@ The main risk is money: volume that is lost, or volume that is billed twice. Whe
 - `volume-confirmation`: decisions of the engineer, excess over the estimate.
 - `completion-acts`: acts, statuses, numbers, prices and VAT.
 - `engineer-api`: what the API shows, which input it accepts and how it refuses.
+- `engineer-screen`: what the engineer sees and does in the browser.
+- `reference-data`: loading of the estimate and the chat members at the start.
 
 The specs may be ahead of the code: they were agreed for the whole MVP before the implementation. Each scenario gets a test together with its code.
 
