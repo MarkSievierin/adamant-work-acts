@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   // Only for `npm run dev`: the API runs in the Docker container.
-  server: { proxy: { '/api': 'http://localhost:8080' } },
-})
+  // API_URL points to another one, so that development does not change the working database.
+  server: { proxy: { '/api': loadEnv(mode, '.', 'API_URL').API_URL ?? 'http://localhost:8080' } },
+}))
