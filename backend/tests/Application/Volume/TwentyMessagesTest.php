@@ -25,7 +25,7 @@ final class TwentyMessagesTest extends VolumeTestCase
         $this->confirm($this->proposal('m05', line: 5, qty: '12'));
         $this->confirm($this->proposal('m06', line: 8, qty: '2'));
         // The engineer finds out that it was the cable 3×1,5.
-        $this->confirm($this->proposal('m08', ProposalKind::Question, qty: '45'), line: 2);
+        $this->confirm($this->proposal('m08', ProposalKind::Question, qty: '45'), line: 2, separateWork: true);
         $this->confirm($this->proposal('m09', line: 6, qty: '6'));
         // Rework of two sockets is not paid by this estimate.
         $this->service(RejectProposal::class)($this->proposal('m09', ProposalKind::Question, qty: '2', description: 'Переробка двох розеток'));
@@ -40,7 +40,7 @@ final class TwentyMessagesTest extends VolumeTestCase
         $this->confirm($this->proposal('m16', line: 13, qty: '30'));
         $this->service(AcceptExtraWork::class)($this->proposal('m18', ProposalKind::Extra, qty: '3', description: 'Датчики руху', unit: 'шт'));
         // "A couple of sockets": the engineer asks and gets 2.
-        $this->confirm($this->proposal('m19', ProposalKind::Question, line: 6, description: 'Скільки розеток?'), qty: '2');
+        $this->confirm($this->proposal('m19', ProposalKind::Question, line: 6, description: 'Скільки розеток?'), qty: '2', separateWork: true);
         $this->confirm($this->proposal('m19', line: 7, qty: '16'));
         $this->confirm($this->proposal('m20', line: 10, qty: '22'));
         $this->confirm($this->proposal('m20', line: 14, qty: '6'));

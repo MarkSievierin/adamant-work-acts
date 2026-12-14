@@ -103,6 +103,19 @@ final class DecisionsTest extends ApiTestCase
         $this->assertConfirmed(3, '80');
     }
 
+    public function testAQuestionOnACountedLine(): void
+    {
+        $this->api('POST', '/proposals/'.$this->proposal('m05', line: 3, qty: '40').'/confirm', status: 204);
+        $m11 = $this->proposal('m11', ProposalKind::Question, line: 3, qty: '35');
+
+        $error = $this->refused(409, 'line_counted', 'POST', "/proposals/$m11/confirm");
+        self::assertSame(['line_no' => 3, 'message' => 'm05', 'qty' => '40'], $error['details']);
+        $this->assertConfirmed(3, '40');
+
+        $this->api('POST', "/proposals/$m11/confirm", ['separate_work' => true], 204);
+        $this->assertConfirmed(3, '75');
+    }
+
     public function testVolumeIsMovedAsSeparateWork(): void
     {
         $this->upload(self::taskFile('povidomlennya.json'));

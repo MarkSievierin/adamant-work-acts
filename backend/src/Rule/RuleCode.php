@@ -22,6 +22,7 @@ enum RuleCode: string
     case NothingToCorrect = 'nothing_to_correct';
     case AlreadyCounted = 'already_counted';
     case ForwardCounted = 'forward_counted';
+    case LineCounted = 'line_counted';
     case DuplicateClosed = 'duplicate_closed';
     case NotDuplicate = 'not_duplicate';
     case ExtraWorkAccepted = 'extra_work_accepted';
@@ -61,6 +62,7 @@ enum RuleCode: string
             self::NothingToCorrect,
             self::AlreadyCounted,
             self::ForwardCounted,
+            self::LineCounted,
             self::DuplicateClosed,
             self::NotDuplicate,
             self::ExtraWorkAccepted,

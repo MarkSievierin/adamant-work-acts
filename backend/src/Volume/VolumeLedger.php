@@ -7,6 +7,7 @@ namespace App\Volume;
 use App\Entity\ConfirmedWork;
 use App\Entity\EstimateLine;
 use App\Entity\Proposal;
+use App\Enum\ProposalKind;
 use App\Number\Decimal;
 use App\Repository\ChatMessageRepository;
 use App\Repository\ConfirmedWorkRepository;
@@ -33,13 +34,14 @@ final readonly class VolumeLedger
     /**
      * @param Number|null        $acknowledgedExcess the excess over the estimate that the engineer has seen and accepted
      * @param ConfirmedWork|null $replaced           the earlier volume that this one replaces
-     * @param bool               $separateWork       the engineer says that a forward and its original are different work
+     * @param bool               $separateWork       the engineer says that it is not the work that is already counted
      */
     public function set(Proposal $proposal, EstimateLine $line, Number $qty, ?Number $acknowledgedExcess, ?ConfirmedWork $replaced = null, bool $separateWork = false): void
     {
         Quantity::assertValid($qty);
         if (!$separateWork) {
             $this->assertNotCountedFromCopy($proposal, $line, $replaced);
+            $this->assertNotCountedAroundAQuestion($proposal, $line, $replaced);
         }
 
         $volume = $this->volumes->ofLine($line);
@@ -115,6 +117,38 @@ final readonly class VolumeLedger
         throw new RuleViolation(
             RuleCode::ForwardCounted,
             \sprintf('Рядок %d: за повідомленням %s з тим самим текстом уже зараховано %s %s. Якщо це та сама робота, залиште тільки одну з пропозицій. Якщо інша, підтвердьте, що це окрема робота.', $line->lineNo, $names, $qty, $line->unit),
+            ['line_no' => $line->lineNo, 'message' => $names, 'qty' => $qty],
+        );
+    }
+
+    /**
+     * A question often means that it is not clear which work is meant. So its answer can be about work that is
+     * counted already, in either order: a question after the work, or earlier work after the question.
+     * Other work on a counted line is normal and is not asked about.
+     */
+    private function assertNotCountedAroundAQuestion(Proposal $proposal, EstimateLine $line, ?ConfirmedWork $replaced): void
+    {
+        if ($replaced?->estimateLine === $line) {
+            return;
+        }
+        $works = $this->works->activeOnLine($line);
+        $root = $proposal->groupRoot();
+        if (ProposalKind::Question !== $root->kind) {
+            $works = array_filter($works, static function (ConfirmedWork $work) use ($root): bool {
+                $counted = $work->proposal->groupRoot();
+
+                return ProposalKind::Question === $counted->kind && $counted->chatMessage->sentAt >= $root->chatMessage->sentAt;
+            });
+        }
+        if ([] === $works) {
+            return;
+        }
+
+        $names = implode(', ', array_unique(array_map(static fn (ConfirmedWork $work) => $work->proposal->chatMessage->externalId, $works)));
+        $qty = Decimal::format(array_reduce($works, static fn (Number $sum, ConfirmedWork $work) => $sum + $work->qty, new Number(0)));
+        throw new RuleViolation(
+            RuleCode::LineCounted,
+            \sprintf('Рядок %d: уже зараховано %s %s (%s). Якщо це та сама робота або її виправлення, змініть кількість там, а цю пропозицію відхиліть. Якщо інша, підтвердьте, що це окрема робота.', $line->lineNo, $qty, $line->unit, $names),
             ['line_no' => $line->lineNo, 'message' => $names, 'qty' => $qty],
         );
     }

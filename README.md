@@ -40,7 +40,7 @@ Without a key the application works, and work is added by hand. The texts of the
 4. **Акти**: compose an act, by default from everything available, and lead it through its statuses.
 5. **Додаткові роботи**: work that is not in the estimate, with notes. It never gets into an act.
 
-The screen calculates nothing: numbers and refusals come from the server. When the server needs a consent (volume above the estimate, a forward of a counted message), the screen shows its question and repeats the request with the answer.
+The screen calculates nothing: numbers and refusals come from the server. When the server needs a consent (volume above the estimate, a forward of a counted message, a question on a line that already has volume), the screen shows its question and repeats the request with the answer.
 
 ## Import a chat
 

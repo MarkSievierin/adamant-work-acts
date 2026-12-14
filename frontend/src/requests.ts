@@ -35,13 +35,18 @@ export function volumeBody(shown: { lineId: number | null; qty: string | null },
   }
 }
 
+/** The work may be counted already: from a forward or its original, or on the line of a question. */
+export function asksAboutSeparateWork(refusal: Refusal): boolean {
+  return refusal.code === 'forward_counted' || refusal.code === 'line_counted'
+}
+
 /**
  * The same request with the consent that the server asks for, or null when the refusal is not a question.
  * Earlier consents stay: the server can ask two questions in a row.
  */
 export function withConsent(body: VolumeBody, refusal: Refusal): VolumeBody | null {
   if (refusal.code === 'over_estimate') return { ...body, acknowledged_excess: String(refusal.details.over_by) }
-  if (refusal.code === 'forward_counted') return { ...body, separate_work: true }
+  if (asksAboutSeparateWork(refusal)) return { ...body, separate_work: true }
 
   return null
 }

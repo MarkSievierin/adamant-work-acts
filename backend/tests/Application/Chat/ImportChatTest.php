@@ -182,7 +182,9 @@ final class ImportChatTest extends VolumeTestCase
         $this->import(self::m15(), ['id' => 'm16', 'forwarded_from' => $source] + self::m15());
 
         $this->confirm($this->question('m15'), line: 3, qty: '40');
-        $this->confirm($this->question('m16'), line: 3, qty: '40');
+        // Not a copy. It is still asked about, as any question on a counted line.
+        $this->assertRefused(RuleCode::LineCounted, fn () => $this->confirm($this->question('m16'), line: 3, qty: '40'));
+        $this->confirm($this->question('m16'), line: 3, qty: '40', separateWork: true);
 
         $this->assertConfirmed(3, '80');
     }
