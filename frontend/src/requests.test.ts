@@ -58,6 +58,12 @@ test('the first consent stays when the server asks the second question', () => {
   expect(withConsent(first!, overBy('65'))).toEqual({ line_id: 103, qty: '40', separate_work: true, acknowledged_excess: '65' })
 })
 
+test('a question on a counted line asks about separate work too', () => {
+  const onCountedLine = new Refusal('line_counted', 'уже зараховано 40 м (m05)', { line_no: 3, message: 'm05', qty: '40' })
+
+  expect(withConsent({ line_id: 103, qty: '35' }, onCountedLine)).toEqual({ line_id: 103, qty: '35', separate_work: true })
+})
+
 test('another excess needs a new consent', () => {
   expect(withConsent({ qty: '150', acknowledged_excess: '25' }, overBy('30'))).toEqual({ qty: '150', acknowledged_excess: '30' })
 })

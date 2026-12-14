@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\ChatMessage;
 use App\Entity\ConfirmedWork;
+use App\Entity\EstimateLine;
 use App\Entity\Proposal;
 use App\Enum\ProposalKind;
 use App\Rule\RuleCode;
@@ -73,6 +74,21 @@ final readonly class ConfirmedWorkRepository
         )
             ->setParameter('message', $message)
             ->setParameter('correction', ProposalKind::Correction)
+            ->getResult();
+    }
+
+    /**
+     * @return list<ConfirmedWork> in the order of the chat
+     */
+    public function activeOnLine(EstimateLine $line): array
+    {
+        /* @var list<ConfirmedWork> */
+        return $this->entityManager->createQuery(
+            'SELECT work, proposal, message FROM App\Entity\ConfirmedWork work JOIN work.proposal proposal JOIN proposal.chatMessage message
+            WHERE work.revokedAt IS NULL AND work.estimateLine = :line
+            ORDER BY message.sentAt, message.id, work.id',
+        )
+            ->setParameter('line', $line)
             ->getResult();
     }
 

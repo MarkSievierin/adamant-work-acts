@@ -39,7 +39,7 @@ final readonly class ConfirmProposal
     /**
      * @param int|null    $estimateLineId null to keep the line of the proposal
      * @param Number|null $qty            null to keep the quantity of the proposal
-     * @param bool        $separateWork   count it although the same text was already counted from a forward or its original
+     * @param bool        $separateWork   count it although the same text, or the line of a question, is already counted
      */
     public function __invoke(int $proposalId, ?int $estimateLineId = null, ?Number $qty = null, ?Number $acknowledgedExcess = null, bool $separateWork = false): void
     {

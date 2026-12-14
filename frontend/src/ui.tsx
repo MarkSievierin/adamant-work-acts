@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { api, type Refusal } from './api/client'
 import type { EstimateLine } from './api/types'
-import { withConsent, type VolumeBody } from './requests'
+import { asksAboutSeparateWork, withConsent, type VolumeBody } from './requests'
 import { useLists, useStore } from './store'
 
 export function Tag({ tone = '', children }: { tone?: string | undefined; children: ReactNode }) {
@@ -78,7 +78,7 @@ export function useVolumeAction() {
     // After another decision the row can show another line, and the excess can be about other work.
     question: next && version === lists.version && {
       text: refusal.message,
-      yes: refusal.code === 'forward_counted' ? 'Так, це окрема робота' : 'Так, понад кошторис',
+      yes: asksAboutSeparateWork(refusal) ? 'Так, це окрема робота' : 'Так, понад кошторис',
       agree: () => send(request.method, request.path, next),
     },
     refusal: next ? null : refusal,

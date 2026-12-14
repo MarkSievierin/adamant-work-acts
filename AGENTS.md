@@ -32,6 +32,7 @@ If a spec is unclear or contradicts the request, ask instead of guessing. Valida
 - The server checks every rule. The UI shows its refusals and does not repeat the rules.
 - Every operation that changes volume or act status runs in `EstimateTransaction`. It locks the `estimate` row before anything is read. Pass ids into a use case, not entities loaded earlier.
 - A proposal and its corrections have at most one active volume, the one confirmed last. Only `VolumeLedger` writes `confirmed_work`, and only `VolumeRepository` calculates available volume.
+- A question can be about work that is counted already. `VolumeLedger` needs the consent `separate_work` to add its volume to a counted line, or to add earlier work to a line that holds the volume of a question.
 - Money and quantities are `numeric` in the database, `BcMath\Number` in PHP and strings in JSON and on the screen. Never `float` or a JavaScript `number`.
 - The screen calculates nothing and sends exactly what it shows. A cleared quantity is sent as `""`: without the field the server takes the quantity of the model.
 - A proposal may be confirmed and have no volume. Read volume from `confirmed_work`, never from the status of a proposal.

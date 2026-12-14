@@ -86,7 +86,7 @@ final class WholeWayTest extends ApiTestCase
         $this->decide('m05', 1, 'confirm');
         $this->decide('m05', 2, 'confirm');
         $this->decide('m06', 0, 'confirm');
-        $this->decide('m08', 0, 'confirm', ['line_id' => $this->lineId(2)]);
+        $this->decide('m08', 0, 'confirm', ['line_id' => $this->lineId(2), 'separate_work' => true]);
         $this->decide('m09', 0, 'confirm');
         $this->decide('m09', 1, 'reject');
         $this->decide('m11', 0, 'confirm');
@@ -97,7 +97,7 @@ final class WholeWayTest extends ApiTestCase
         $this->decide('m16', 0, 'confirm');
         $this->decide('m16', 1, 'confirm');
         $this->decide('m18', 0, 'accept-extra', status: 201);
-        $this->decide('m19', 0, 'confirm', ['qty' => '2']);
+        $this->decide('m19', 0, 'confirm', ['qty' => '2', 'separate_work' => true]);
         $this->decide('m19', 1, 'confirm');
         $this->decide('m20', 0, 'confirm');
         $this->decide('m20', 1, 'confirm');
