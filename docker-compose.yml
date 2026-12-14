@@ -27,35 +27,13 @@ services:
     environment:
       APP_SECRET: ${APP_SECRET:-}
       DATABASE_URL: *database-url
+      # Without a key the application works, and work is added by hand.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
     ports:
       - "${APP_PORT:-8080}:8080"
     depends_on:
       db:
-        condition: service_healthy
-
-  # Asks the language model in the background.
-  worker:
-    build:
-      context: .
-      target: app
-    # Not the entrypoint of the image: only the application applies migrations and loads the estimate.
-    entrypoint: ["php", "bin/console", "app:extraction-worker"]
-    environment:
-      APP_SECRET: ${APP_SECRET:-}
-      DATABASE_URL: *database-url
-      # Without a key the application works, and work is added by hand.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
-    # PHP as the first process of a container would ignore the signal to stop.
-    init: true
-    # An error stops the worker, and at the next start it marks the interrupted run as failed.
-    restart: unless-stopped
-    # The image checks the web server, which does not run here.
-    healthcheck:
-      disable: true
-    depends_on:
-      # The application applies the migrations first.
-      app:
         condition: service_healthy
 
   # docker compose run --rm --build backend-test

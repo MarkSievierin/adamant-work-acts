@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { api, type Refusal } from '../api/client'
+import { api, Refusal } from '../api/client'
 import type { ImportResult, Run, RunMessage } from '../api/types'
 import { dateTime } from '../format'
 import { outcomes, runStatuses, tones } from '../labels'
-import { isActive, useLists } from '../store'
+import { isActive, useLists, useStore } from '../store'
 import { RefusalText, Tag, useAction } from '../ui'
+
+/** Enough for the server to create the run. */
+const RUN_IS_CREATED_MS = 1000
 
 export function ChatTab() {
   return (
@@ -86,30 +89,55 @@ function Content({ name, content }: { name: string; content: ImportResult['confl
   )
 }
 
+/**
+ * The request lasts as long as the model answers, so it does not go through the common actions:
+ * they would block every button of the page.
+ */
+function useExtraction(onNothing: (nothing: boolean) => void) {
+  const { reload } = useStore()
+  const [extracting, setExtracting] = useState(false)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
+
+  async function extract() {
+    setExtracting(true)
+    setRefusal(null)
+    onNothing(false)
+    // Shows the run. After that the store follows it, also when this tab is closed.
+    const timer = window.setTimeout(() => void reload(), RUN_IS_CREATED_MS)
+    try {
+      const { id } = await api<{ id: number | null }>('POST', '/extraction-runs')
+      onNothing(id === null)
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error
+      setRefusal(error)
+    } finally {
+      window.clearTimeout(timer)
+      await reload()
+      setExtracting(false)
+    }
+  }
+
+  return { extracting, refusal, extract }
+}
+
 function Extraction() {
   const { runs } = useLists()
   const [nothing, setNothing] = useState(false)
   const [opened, setOpened] = useState<number | null>(null)
-  const { start, refusal } = useAction()
-
-  const extract = async () => {
-    setNothing(false)
-    const result = await start(() => api<{ id: number | null }>('POST', '/extraction-runs'))
-    setNothing(result?.answer.id === null)
-  }
+  const { extracting, refusal, extract } = useExtraction(setNothing)
 
   return (
     <>
       <h2>Розбір повідомлень</h2>
       <div className="bar">
-        <button type="button" className="primary" onClick={() => void extract()}>
-          Розібрати повідомлення
+        <button type="button" className="primary" disabled={extracting} onClick={() => void extract()}>
+          {extracting ? 'Триває розбір…' : 'Розібрати повідомлення'}
         </button>
         <span role="status">
           Не розібрано: {runs.not_processed}
           {nothing && runs.not_processed === 0 && '. Розбирати нічого, усі повідомлення оброблено.'}
         </span>
-        <small>За один раз система бере не більше 25 повідомлень. Кожен запуск платний.</small>
+        <small>За один раз система бере не більше 25 повідомлень. Кожен запуск платний. Відповідь може тривати близько хвилини, тим часом можна працювати далі.</small>
       </div>
       <RefusalText refusal={refusal} />
       {runs.runs.length > 0 && (

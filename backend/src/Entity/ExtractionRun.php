@@ -9,8 +9,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * One attempt to get proposals from the language model. The table is also the queue: a queued run
- * is a task for the worker.
+ * One attempt to get proposals from the language model. It is created as queued and started at once.
  */
 #[ORM\Entity]
 #[ORM\UniqueConstraint(name: 'uniq_extraction_run_active', columns: ['estimate_id'], options: ['where' => '(finished_at IS NULL)'])]
@@ -24,7 +23,7 @@ final class ExtractionRun
     #[ORM\Column(length: 16)]
     public private(set) ExtractionRunStatus $status = ExtractionRunStatus::Queued;
 
-    /** Written at the start: the web application does not know the settings of the model. */
+    /** Written at the start. */
     #[ORM\Column(length: 64, nullable: true)]
     public private(set) ?string $model = null;
 
@@ -58,7 +57,7 @@ final class ExtractionRun
         }
 
         $this->status = ExtractionRunStatus::Running;
-        // The name is a setting. If a wrong one did not fit, the run would stay queued and block every later one.
+        // The name is a setting. If a wrong one did not fit, the run could not be started, and neither could any later one.
         $this->model = mb_substr($model, 0, 64);
         $this->startedAt = $now;
     }

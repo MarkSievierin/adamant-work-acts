@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Application\Extraction;
 
-use App\Application\Extraction\QueueExtraction;
+use App\Application\Extraction\CreateExtractionRun;
 use App\Application\Volume\AddProposal;
 use App\Enum\ExtractionRunStatus;
 use App\Extraction\ModelUnavailable;
@@ -172,7 +172,7 @@ final class ExtractProposalsTest extends ExtractionTestCase
     {
         $this->message('m03');
 
-        self::assertNull($this->service(QueueExtraction::class)($this->estimateId()));
+        self::assertNull($this->service(CreateExtractionRun::class)($this->estimateId()));
 
         self::assertSame([], $this->model->requests);
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM extraction_run'));
@@ -288,7 +288,7 @@ final class ExtractProposalsTest extends ExtractionTestCase
         $m03 = $this->pending('m03');
         $this->connection->insert('estimate', ['object_name' => 'Інший', 'currency' => 'UAH', 'vat_rate' => '0.20']);
 
-        self::assertNull($this->service(QueueExtraction::class)($this->estimateId()));
+        self::assertNull($this->service(CreateExtractionRun::class)($this->estimateId()));
         $this->assertMessage($m03, 'pending', null, 0);
     }
 

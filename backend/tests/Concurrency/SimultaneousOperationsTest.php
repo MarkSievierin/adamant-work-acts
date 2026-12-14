@@ -65,51 +65,44 @@ final class SimultaneousOperationsTest extends KernelTestCase
         ));
     }
 
+    /**
+     * The second start must not take the run of the first one for an interrupted one.
+     */
     public function testTwoStartsOfTheExtraction(): void
     {
-        $this->estimate->addPendingMessage();
-
-        $results = $this->runTogether(['queue', $this->estimate->estimateId], ['queue', $this->estimate->estimateId]);
-
-        self::assertEqualsCanonicalizing(['ok', 'extraction_active'], $results);
-        self::assertSame(['queued'], $this->runStatuses());
-    }
-
-    /**
-     * The second worker must not take the run of the first one for an interrupted one.
-     */
-    public function testASecondWorkerWaits(): void
-    {
         $message = $this->estimate->addPendingMessage();
-        $this->estimate->addQueuedRun();
         $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
-        $this->start('work', 0);
-        $this->start('work', 0);
+        $this->start('extract', $this->estimate->estimateId);
+
+        $second = new OperationProcess('extract', $this->estimate->estimateId, $this->estimate->lineId);
+        $this->processes[] = $second;
+        self::assertSame('extraction_active', $second->result(self::TIMEOUT_SECONDS));
         self::assertSame(['running'], $this->runStatuses());
 
         $this->connection->executeQuery('SELECT pg_advisory_unlock(?)', [WaitingModel::LOCK]);
 
-        self::assertSame(['ok', 'ok'], $this->results());
+        self::assertSame(['ok', 'extraction_active'], $this->results());
         self::assertSame(['ok'], $this->runStatuses());
         $this->assertOneProposal($message, 'model');
     }
 
-    public function testAKilledWorkerLeavesNoActiveRun(): void
+    public function testAKilledRequestDoesNotBlockTheNextOne(): void
     {
-        $this->estimate->addPendingMessage();
-        $this->estimate->addQueuedRun();
+        $message = $this->estimate->addPendingMessage();
         $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
-        $this->start('work', 0);
+        $this->start('extract', $this->estimate->estimateId);
         $this->processes[0]->stop();
         $this->processes = [];
         self::assertSame(['running'], $this->runStatuses());
+        $this->connection->executeQuery('SELECT pg_advisory_unlock(?)', [WaitingModel::LOCK]);
+        $this->waitUntilBlocked(0);
 
-        $worker = new OperationProcess('work', 0, $this->estimate->lineId);
-        $this->processes[] = $worker;
+        $next = new OperationProcess('extract', $this->estimate->estimateId, $this->estimate->lineId);
+        $this->processes[] = $next;
 
-        self::assertSame('ok', $worker->result(self::TIMEOUT_SECONDS));
-        self::assertSame(['failed'], $this->runStatuses());
-        self::assertSame('pending', $this->connection->fetchOne("SELECT extraction_status FROM chat_message WHERE external_id = 'm02' AND estimate_id = ?", [$this->estimate->estimateId]));
+        self::assertSame('ok', $next->result(self::TIMEOUT_SECONDS));
+        self::assertSame(['failed', 'ok'], $this->runStatuses());
+        $this->assertOneProposal($message, 'model');
     }
 
     /**
@@ -118,9 +111,8 @@ final class SimultaneousOperationsTest extends KernelTestCase
     public function testManualEntryDuringARun(): void
     {
         $message = $this->estimate->addPendingMessage();
-        $this->estimate->addQueuedRun();
         $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
-        $this->start('work', 0);
+        $this->start('extract', $this->estimate->estimateId);
 
         $manual = new OperationProcess('add', $message, $this->estimate->lineId);
         $this->processes[] = $manual;
@@ -147,9 +139,8 @@ final class SimultaneousOperationsTest extends KernelTestCase
     public function testNoWorkDuringARun(): void
     {
         $message = $this->estimate->addPendingMessage();
-        $this->estimate->addQueuedRun();
         $this->connection->executeQuery('SELECT pg_advisory_lock(?)', [WaitingModel::LOCK]);
-        $this->start('work', 0);
+        $this->start('extract', $this->estimate->estimateId);
 
         $noWork = new OperationProcess('no-work', $message, $this->estimate->lineId);
         $this->processes[] = $noWork;

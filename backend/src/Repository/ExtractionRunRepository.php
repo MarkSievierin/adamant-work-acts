@@ -40,15 +40,22 @@ final readonly class ExtractionRunRepository
 
     public function nextQueuedId(): ?int
     {
-        return $this->idsWith(ExtractionRunStatus::Queued)[0] ?? null;
+        $id = $this->entityManager->getConnection()->fetchOne('SELECT min(id) FROM extraction_run WHERE status = ?', [ExtractionRunStatus::Queued->value]);
+
+        return \is_int($id) ? $id : null;
     }
 
     /**
-     * @return list<int>
+     * In SQL: after a failed flush Doctrine does not save entities any more, and the run still has to be closed.
+     *
+     * @return list<int> the ids of the runs
      */
-    public function runningIds(): array
+    public function failRunning(string $error, \DateTimeImmutable $now): array
     {
-        return $this->idsWith(ExtractionRunStatus::Running);
+        return array_map(intval(...), $this->entityManager->getConnection()->fetchFirstColumn(
+            'UPDATE extraction_run SET status = ?, error = ?, finished_at = ? WHERE status = ? RETURNING id',
+            [ExtractionRunStatus::Failed->value, $error, $now->format(\DATE_ATOM), ExtractionRunStatus::Running->value],
+        ));
     }
 
     public function add(ExtractionRun $run): void
@@ -59,14 +66,6 @@ final readonly class ExtractionRunRepository
     public function addMessage(ExtractionRunMessage $message): void
     {
         $this->entityManager->persist($message);
-    }
-
-    /**
-     * @return list<int> the oldest first
-     */
-    private function idsWith(ExtractionRunStatus $status): array
-    {
-        return array_map(intval(...), $this->entityManager->getConnection()->fetchFirstColumn('SELECT id FROM extraction_run WHERE status = ? ORDER BY id', [$status->value]));
     }
 
     private static function notFound(): RuleViolation

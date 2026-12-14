@@ -15,9 +15,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
- * The engineer starts the extraction. The worker does it, so nobody waits for the model here.
+ * The first step of an extraction. The run is committed before the model is asked, so others can see it.
  */
-final readonly class QueueExtraction
+final readonly class CreateExtractionRun
 {
     public function __construct(
         private EstimateTransaction $transaction,

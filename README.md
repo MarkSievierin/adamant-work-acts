@@ -4,6 +4,8 @@ MVP for an electrical installation company. It reads a foreman's chat, proposes 
 
 The expected behaviour is described in [openspec/specs](openspec/specs).
 
+This is the variant without a queue: the request that starts the extraction also asks the model. The branch `main` does it in the background.
+
 **Status:** the application starts, creates the database and loads the estimate. The import of the chat, the extraction of proposals, and the rules of confirming volume and of acts are implemented and tested. Claude is connected as the language model. The engineer does the whole work in the browser.
 
 ## Run
@@ -14,7 +16,7 @@ Docker with Compose is the only requirement.
 docker compose up --build
 ```
 
-Open http://localhost:8080. Migrations are applied when the container starts.
+Open http://localhost:8080. Migrations are applied when the container starts. If you ran `main` before, add `--remove-orphans`: its worker would keep the extraction busy.
 
 **Do not open the application to the Internet.** There is no login, because the task excludes it: anybody who can open the address can confirm work, compose acts and start the paid extraction.
 
@@ -28,13 +30,13 @@ Create a key at https://platform.claude.com and put it into `.env` in the root o
 ANTHROPIC_API_KEY=...
 ```
 
-`ANTHROPIC_MODEL` is optional, the default is `claude-opus-5-5`. Only the `worker` container gets the key. After a change run `docker compose up` again.
+`ANTHROPIC_MODEL` is optional, the default is `claude-opus-5-5`. After a change run `docker compose up` again.
 
 Without a key the application works, and work is added by hand. The texts of the chat, names and roles of its members, and names and units of the estimate lines are sent to Anthropic. Prices are not.
 
 ## The way of the engineer
 
-1. **Чат і розбір**: upload a chat file and start the extraction. The page follows the run by itself.
+1. **Чат і розбір**: upload a chat file and start the extraction. It takes up to a minute, and you can work on other tabs meanwhile.
 2. **Повідомлення**: confirm, correct or reject the proposals, answer the questions, add work by hand. Only messages that wait for a decision are shown at first.
 3. **Кошторис**: planned, confirmed, taken and available volume of each line; change of a price.
 4. **Акти**: compose an act, by default from everything available, and lead it through its statuses.
@@ -62,11 +64,11 @@ docker compose exec app php bin/console app:import-chat data/povidomlennya.json
 curl -X POST http://localhost:8080/api/extraction-runs
 ```
 
-The request, like the command `app:extract-proposals`, only queues a run. The `worker` container takes it within a second, sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. To watch it: `docker compose logs -f worker`.
+The request sends the messages that are not processed yet to the language model and saves its answer as proposals, which the engineer has to confirm. It ends together with the run, usually after 25-30 seconds, and has its own time limit for that. The run is finished even when the page is closed. The command `docker compose exec app php bin/console app:extract-proposals` does the same and prints the result.
 
-The table `extraction_run` is the queue and the history: `queued`, `running`, then `ok`, `partial`, `failed` or `invalid`, with the times, the raw answer and the outcome of each message. One run takes at most 25 messages. Failed messages are sent again with the next run.
+The table `extraction_run` is the history: `running`, then `ok`, `partial`, `failed` or `invalid`, with the times, the raw answer and the outcome of each message. One run takes at most 25 messages. Failed messages are sent again with the next run.
 
-Only one run can be active, so a second start is refused. When there is no answer, the run says why (the key, the balance, the limit of requests, a timeout, a refusal). A run is never repeated automatically, because every attempt is paid. If the worker dies, Docker starts it again, and the interrupted run is marked as failed.
+Only one run can be active, so a second start is refused. When there is no answer, the run says why (the key, the balance, the limit of requests, a timeout, a refusal). A run is never repeated automatically, because every attempt is paid. If the server stops in the middle of a run, its next start marks the run as failed.
 
 The rules for the model are in `App\Extraction\ExtractionInstructions`, and the format of its answer is in `AnswerSchema`. To connect another model, implement `LanguageModel` and choose it in `LanguageModelFactory`.
 
@@ -80,7 +82,7 @@ All paths start with `/api`. A request with data is a JSON object with the type 
 | `PATCH /estimate-lines/{id}` | `price` | 204 |
 | `GET /messages` | | messages with their proposals and volume |
 | `POST /imports` | file in the form field `file` | counters, conflicts, warnings about counted forwards |
-| `POST /extraction-runs` | | 202 and `id`; 200 and `id: null` when there is nothing to extract |
+| `POST /extraction-runs` | | `id` of the finished run, or null when there is nothing to extract |
 | `GET /extraction-runs` | | the latest 50 runs, and how many messages are not processed yet |
 | `GET /extraction-runs/{id}` | | one run with its messages |
 | `POST /messages/{id}/proposals` | `qty`, `line_id` or `description`, `unit` | 201 and `id` |

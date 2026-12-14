@@ -11,7 +11,7 @@ use App\Application\Act\ChangeActStatus;
 use App\Application\Act\ComposeAct;
 use App\Application\Chat\ImportChat;
 use App\Application\Extraction\CloseWithoutWork;
-use App\Application\Extraction\QueueExtraction;
+use App\Application\Extraction\RunExtraction;
 use App\Application\Volume\AddProposal;
 use App\Application\Volume\ChangeConfirmedWork;
 use App\Application\Volume\RejectProposal;
@@ -22,9 +22,6 @@ use App\Rule\RuleViolation;
 use App\Tests\Extraction\WaitingModel;
 use BcMath\Number;
 use Doctrine\DBAL\Connection;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\NullOutput;
 
 require dirname(__DIR__).'/bootstrap.php';
 
@@ -55,8 +52,7 @@ try {
             [['estimateLineId' => (int) $lineId, 'qty' => new Number(20)]],
         ),
         'import' => $service(ImportChat::class)((int) $id, 'chat.json', (string) file_get_contents(dirname(__DIR__, 2).'/data/povidomlennya.json')),
-        'queue' => $service(QueueExtraction::class)((int) $id),
-        'work' => (new Application($kernel))->find('app:extraction-worker')->run(new ArrayInput(['--once' => true]), new NullOutput()),
+        'extract' => $service(RunExtraction::class)((int) $id),
         'add' => $service(AddProposal::class)((int) $id, (int) $lineId, new Number(40)),
         'no-work' => $service(CloseWithoutWork::class)((int) $id),
         'agree' => $service(ChangeActStatus::class)((int) $id, ActStatus::Agreed),

@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Tester\CommandTester;
-
 /**
  * The engineer works with the chat of the task, only through the API. The answer of the model is written by hand.
  */
@@ -15,7 +12,7 @@ final class WholeWayTest extends ApiTestCase
     public function testFromTheChatToTheActs(): void
     {
         $this->upload(self::taskFile('povidomlennya.json'));
-        $this->extractInTheWorker();
+        $this->extractTheChat();
         self::assertSame(0, $this->api('GET', '/extraction-runs')['not_processed']);
 
         $this->decideAboutEverything();
@@ -50,7 +47,7 @@ final class WholeWayTest extends ApiTestCase
         $this->assertCable('100', '85');
     }
 
-    private function extractInTheWorker(): void
+    private function extractTheChat(): void
     {
         $id = fn (string $externalId): int => $this->message($externalId);
         $none = [['kind' => 'none', 'reason' => 'Робіт немає']];
@@ -72,9 +69,7 @@ final class WholeWayTest extends ApiTestCase
             $id('m20') => [self::work(10, 22), self::work(14, 6)],
         ]));
 
-        $this->api('POST', '/extraction-runs', status: 202);
-        self::assertNotNull(self::$kernel);
-        new CommandTester(new Application(self::$kernel)->find('app:extraction-worker'))->execute(['--once' => true]);
+        $this->api('POST', '/extraction-runs');
         self::assertSame('ok', $this->api('GET', '/extraction-runs')['runs'][0]['status']);
     }
 

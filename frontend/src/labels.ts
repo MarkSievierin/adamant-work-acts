@@ -1,7 +1,7 @@
 // Texts for the codes of the API. They describe and decide nothing. An unknown code is shown as it is.
 
 export const runStatuses: Record<string, string> = {
-  queued: 'У черзі',
+  queued: 'Створено',
   running: 'Триває',
   ok: 'Готово',
   partial: 'Частково',

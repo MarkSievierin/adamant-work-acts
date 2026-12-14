@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Command;
 
+use App\Application\Extraction\RunExtraction;
 use App\Extraction\LanguageModel;
 use App\Extraction\ModelUnavailable;
 use App\Tests\Application\Volume\VolumeTestCase;
 use App\Tests\Extraction\FakeModel;
+use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
-final class ExtractionWorkerCommandTest extends VolumeTestCase
+final class ExtractProposalsCommandTest extends VolumeTestCase
 {
     /**
      * No fake here: this is how the application works without a key.
@@ -71,32 +73,22 @@ final class ExtractionWorkerCommandTest extends VolumeTestCase
         self::assertStringContainsString('[WARNING] <fg=bad>timeout</>', $this->extract());
     }
 
-    public function testNothingIsQueued(): void
+    public function testNothingToExtract(): void
     {
-        $this->pendingMessage('m03');
-
-        self::assertStringNotContainsString('Run', $this->runCommand('app:extraction-worker', ['--once' => true]));
-        self::assertSame('pending', $this->connection->fetchOne('SELECT extraction_status FROM chat_message'));
+        self::assertStringContainsString('Nothing to extract', $this->extract());
     }
 
-    public function testAnInterruptedRunIsReported(): void
+    public function testAnotherExtractionIsActive(): void
     {
-        $this->connection->insert('extraction_run', [
-            'estimate_id' => $this->estimateId(), 'status' => 'running', 'model' => 'test',
-            'created_at' => '2026-12-01T18:10:00+02:00', 'started_at' => '2026-12-01T18:10:01+02:00',
-        ]);
-
-        self::assertStringContainsString('was interrupted', $this->runCommand('app:extraction-worker', ['--once' => true]));
-        self::assertSame('failed', $this->connection->fetchOne('SELECT status FROM extraction_run'));
-    }
-
-    public function testStartWithoutMessagesAndASecondStart(): void
-    {
-        self::assertStringContainsString('Nothing to extract', $this->runCommand('app:extract-proposals'));
-
         $this->pendingMessage('m03');
-        self::assertStringContainsString('is queued', $this->runCommand('app:extract-proposals'));
-        self::assertStringContainsString('Розбір уже триває', $this->runCommand('app:extract-proposals', expectedExitCode: 1));
+        $other = DriverManager::getConnection($this->connection->getParams());
+        $other->executeQuery('SELECT pg_advisory_lock(?)', [RunExtraction::LOCK]);
+
+        try {
+            self::assertStringContainsString('Розбір уже триває', $this->extract(expectedExitCode: 1));
+        } finally {
+            $other->close();
+        }
     }
 
     private function answer(string|ModelUnavailable $answer): void
@@ -118,21 +110,11 @@ final class ExtractionWorkerCommandTest extends VolumeTestCase
         return (int) $this->connection->lastInsertId();
     }
 
-    private function extract(): string
-    {
-        $this->runCommand('app:extract-proposals');
-
-        return $this->runCommand('app:extraction-worker', ['--once' => true]);
-    }
-
-    /**
-     * @param array<string, bool> $input
-     */
-    private function runCommand(string $command, array $input = [], int $expectedExitCode = 0): string
+    private function extract(int $expectedExitCode = 0): string
     {
         self::assertNotNull(self::$kernel);
-        $tester = new CommandTester((new Application(self::$kernel))->find($command));
-        self::assertSame($expectedExitCode, $tester->execute($input), $tester->getDisplay());
+        $tester = new CommandTester((new Application(self::$kernel))->find('app:extract-proposals'));
+        self::assertSame($expectedExitCode, $tester->execute([]), $tester->getDisplay());
 
         return $tester->getDisplay();
     }

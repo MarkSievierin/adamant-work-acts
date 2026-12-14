@@ -24,7 +24,7 @@ Every stage is an OpenSpec change in `openspec/changes/<name>/`. The skills in `
 If a spec is unclear or contradicts the request, ask instead of guessing. Validate with `openspec validate --all --strict`.
 
 ## Rules that must not be broken
-- Only the worker asks the model. `QueueExtraction` creates a run, `ExtractProposals` works on it, and no run is repeated automatically: every attempt is paid.
+- Only `RunExtraction` starts an extraction: it creates a run, and `ExtractProposals` works on it inside the same request. It holds an advisory lock, so a run that is `running` while the lock is free was interrupted. No run is repeated automatically: every attempt is paid.
 - The model is asked outside of a transaction, and its answer is never trusted: statuses and references are checked again under the lock.
 - The model only proposes. Confirmed volume is created only by an explicit action of the engineer.
 - The server checks every rule. The UI shows its refusals and does not repeat the rules.
@@ -70,7 +70,7 @@ Test-first where a rule is at stake, without dogma.
   - `store.tsx`: the lists, read again together after every action, and `run`, which allows one action at a time.
   - `ui.tsx`: questions and refusals in the place of the click. `useVolumeAction` repeats a request with the consent.
   - `tabs`: one file for each tab. They only show and collect input. A form keeps only what the engineer has changed, the rest comes from the latest lists.
-- `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP. The `worker` container is the same image with `app:extraction-worker`: one worker, and the table `extraction_run` is its queue.
+- `docker/`, `Dockerfile`, `docker-compose.yml`: one image serves the API and the built frontend with FrankenPHP. There is no worker and no queue in this branch.
 
 ## Commands
 - Start everything: `docker compose up --build`, then open http://localhost:8080

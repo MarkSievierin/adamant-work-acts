@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Application\Extraction;
 
 use App\Application\Extraction\ExtractionResult;
-use App\Application\Extraction\ExtractProposals;
-use App\Application\Extraction\QueueExtraction;
+use App\Application\Extraction\RunExtraction;
 use App\Extraction\LanguageModel;
 use App\Tests\Application\Volume\VolumeTestCase;
 use App\Tests\Extraction\FakeModel;
@@ -27,10 +26,10 @@ abstract class ExtractionTestCase extends VolumeTestCase
 
     protected function extract(): ExtractionResult
     {
-        $run = $this->service(QueueExtraction::class)($this->estimateId());
-        self::assertNotNull($run, 'There is nothing to extract.');
+        $result = $this->service(RunExtraction::class)($this->estimateId());
+        self::assertNotNull($result, 'There is nothing to extract.');
 
-        return $this->service(ExtractProposals::class)($run);
+        return $result;
     }
 
     /**

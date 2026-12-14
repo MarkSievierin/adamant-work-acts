@@ -32,7 +32,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
 /**
- * Works on a queued run: asks the model about the messages that are not processed yet
+ * Works on a created run: asks the model about the messages that are not processed yet
  * and saves its answer as proposals.
  *
  * The model takes seconds, so it is asked without a lock. Meanwhile the engineer may process
@@ -62,7 +62,7 @@ final readonly class ExtractProposals
         $this->entityManager->clear();
         $request = $this->requests->build($estimateId);
         if (null === $request) {
-            // The engineer has processed everything while the run was queued.
+            // The engineer has processed everything before the run was started.
             $this->transaction->run($estimateId, fn () => $this->runs->get($runId)->finish(ExtractionRunStatus::Ok, null, null, $this->clock->now()));
 
             return new ExtractionResult($runId, ExtractionRunStatus::Ok, null, 0, [], 0, 0);

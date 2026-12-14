@@ -4,43 +4,77 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
-use App\Application\Extraction\ExtractProposals;
+use App\Application\Extraction\RunExtraction;
 use App\Extraction\ModelUnavailable;
+use Doctrine\DBAL\DriverManager;
 
 final class ExtractionRunsTest extends ApiTestCase
 {
     public function testARunFromTheStartToTheEnd(): void
     {
         $m03 = $this->pending('m03');
-
-        $id = $this->api('POST', '/extraction-runs', status: 202)['id'];
-
-        self::assertSame([], $this->model->requests);
-        $list = $this->api('GET', '/extraction-runs');
-        self::assertSame(1, $list['not_processed']);
-        $run = $list['runs'][0];
-        self::assertIsString($run['created_at']);
-        unset($run['created_at']);
-        self::assertSame([
-            'id' => $id, 'status' => 'queued', 'model' => null, 'started_at' => null, 'finished_at' => null,
-            'error' => null, 'saved' => 0, 'failed' => 0, 'skipped' => 0,
-        ], $run);
-
-        $this->refused(409, 'extraction_active', 'POST', '/extraction-runs');
-        self::assertCount(1, $this->api('GET', '/extraction-runs')['runs']);
-
-        $this->model->willAnswer(function () use ($m03, $id): string {
-            $running = $this->api('GET', '/extraction-runs')['runs'][0];
-            self::assertSame([$id, 'running', 'fake', null], [$running['id'], $running['status'], $running['model'], $running['finished_at']]);
-            self::assertNotNull($running['started_at']);
+        $meanwhile = [];
+        $this->model->willAnswer(function () use ($m03, &$meanwhile): string {
+            $meanwhile = $this->api('GET', '/extraction-runs');
 
             return self::answer([$m03 => [self::work(1, 35)]]);
         });
-        $this->service(ExtractProposals::class)($id);
+
+        $id = $this->api('POST', '/extraction-runs')['id'];
+
+        self::assertSame([1, 1], [$meanwhile['not_processed'], \count($meanwhile['runs'])]);
+        $running = $meanwhile['runs'][0];
+        self::assertIsString($running['created_at']);
+        self::assertIsString($running['started_at']);
+        self::assertSame([
+            'id' => $id, 'status' => 'running', 'model' => 'fake', 'finished_at' => null,
+            'error' => null, 'saved' => 0, 'failed' => 0, 'skipped' => 0,
+        ], array_diff_key($running, ['created_at' => 0, 'started_at' => 0]));
 
         $list = $this->api('GET', '/extraction-runs');
         self::assertSame([0, 'ok', 1], [$list['not_processed'], $list['runs'][0]['status'], $list['runs'][0]['saved']]);
         self::assertNotNull($list['runs'][0]['finished_at']);
+    }
+
+    /**
+     * Another request works on the run: it holds the lock on its own connection.
+     */
+    public function testTheExtractionIsAlreadyActive(): void
+    {
+        $this->pending('m03');
+        $other = DriverManager::getConnection($this->connection->getParams());
+        $other->executeQuery('SELECT pg_advisory_lock(?)', [RunExtraction::LOCK]);
+
+        try {
+            $this->refused(409, 'extraction_active', 'POST', '/extraction-runs');
+        } finally {
+            $other->close();
+        }
+
+        self::assertSame([], $this->api('GET', '/extraction-runs')['runs']);
+        self::assertSame([], $this->model->requests);
+    }
+
+    /**
+     * The usual limit of the web server is shorter than an answer of the model.
+     */
+    public function testTheRequestHasTimeForTheModel(): void
+    {
+        $this->pending('m03');
+        $limit = null;
+        $this->model->willAnswer(static function () use (&$limit): string {
+            $limit = (int) \ini_get('max_execution_time');
+
+            return '{"messages": []}';
+        });
+
+        try {
+            $this->api('POST', '/extraction-runs');
+        } finally {
+            set_time_limit(0);
+        }
+
+        self::assertGreaterThan(300, $limit);
     }
 
     public function testNothingToExtract(): void

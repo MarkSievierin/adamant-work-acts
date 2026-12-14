@@ -297,34 +297,12 @@ The system SHALL send at most 25 messages in one run, the oldest first, and SHAL
 - **WHEN** 30 messages are pending and the extraction is started
 - **THEN** the 25 oldest are sent, and the result says that 5 are left
 
-### Requirement: The extraction runs in the background
-The system SHALL only queue a run when the engineer starts the extraction, and SHALL NOT make the engineer wait for the model. A run SHALL show whether it is queued, running or finished, when it was queued, started and finished, and its result.
-
-#### Scenario: Normal run
-- **WHEN** the engineer starts the extraction and the model answers after 40 seconds
-- **THEN** the start returns at once, the run is queued, then running, then ok, and the proposals are saved
-
-#### Scenario: Messages processed while the run waits
-- **WHEN** the only pending message m02 gets work by hand while the run is queued
-- **THEN** the model is not asked, and the run is ok without messages
-
 ### Requirement: Only one run is active
-The system SHALL refuse to start an extraction of an estimate while another one is queued or running.
+The system SHALL refuse to start an extraction while another one is working.
 
 #### Scenario: Double click
 - **WHEN** the engineer starts the extraction twice in a row
 - **THEN** there is one run, the second start is refused with a text, and the model is asked once
-
-### Requirement: An interrupted run does not stay active
-The system SHALL mark a run as failed when its worker was stopped before the end, SHALL keep its messages available, and SHALL NOT repeat the run by itself.
-
-#### Scenario: The worker is stopped
-- **WHEN** the worker is killed while the model is answering, and starts again
-- **THEN** the run is failed and says that it was interrupted, the messages are pending, and the engineer can start the extraction again
-
-#### Scenario: A second worker is started
-- **WHEN** a second worker starts while the first one is working on a run
-- **THEN** the run stays running and is finished by the first one
 
 ### Requirement: Work during a run does not double proposals
 The system SHALL create the proposals of a message once, even when the engineer processes it while a run waits for the model. It SHALL NOT block the engineer while it waits for the model.
@@ -363,3 +341,29 @@ The system SHALL let the engineer mark a pending or failed message as having no 
 #### Scenario: Wrong click
 - **WHEN** m03 is marked as "no work" by mistake
 - **THEN** the engineer can add 35 m of line 1 to it by hand and confirm them
+
+### Requirement: The extraction runs in one request
+The system SHALL ask the model and save its answer in the request that starts the extraction, however long the model answers within its own limit. The run SHALL be finished even when the engineer closes the page. A run SHALL show whether it is running or finished, when it was started and finished, and its result.
+
+#### Scenario: Normal run
+- **WHEN** the engineer starts the extraction and the model answers after 40 seconds
+- **THEN** the run is shown as running meanwhile, the request ends with the finished run, and the proposals are saved
+
+#### Scenario: Closed page
+- **WHEN** the engineer closes the page while the model is answering
+- **THEN** the answer is saved, and the run is ok
+
+### Requirement: An interrupted run does not block the next one
+The system SHALL mark a run as failed when its request ends with an unexpected error. When the request was stopped before the end, the next start of the server or of the extraction SHALL mark the run as failed. It SHALL keep the messages of the run available, and SHALL NOT repeat the run by itself.
+
+#### Scenario: The server is stopped
+- **WHEN** the server stops while the model is answering, and starts again
+- **THEN** the run is failed and says that it was interrupted, and the engineer can start the extraction again
+
+#### Scenario: Unexpected error
+- **WHEN** an unexpected error happens while a run is active
+- **THEN** the run is failed at once, and its messages are available
+
+#### Scenario: A run that still works
+- **WHEN** a second start comes while the first one waits for the model
+- **THEN** the first run stays running and is finished normally

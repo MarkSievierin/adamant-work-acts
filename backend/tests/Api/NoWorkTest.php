@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
-use App\Application\Extraction\QueueExtraction;
+use App\Application\Extraction\CreateExtractionRun;
 use App\Extraction\ModelUnavailable;
 
 final class NoWorkTest extends ApiTestCase
@@ -17,7 +17,7 @@ final class NoWorkTest extends ApiTestCase
 
         $this->api('POST', "/messages/$m07/no-work", status: 204);
 
-        self::assertNull($this->service(QueueExtraction::class)($this->estimateId()));
+        self::assertNull($this->service(CreateExtractionRun::class)($this->estimateId()));
         $this->assertMessage($m07, 'done', 'engineer', 1);
         $result = $this->shownProposal('m07');
         self::assertSame(['none', 'engineer'], [$result['kind'], $result['source']]);

@@ -104,11 +104,15 @@ The screen SHALL show how many messages are new, skipped and in conflict, the st
 - **THEN** each conflict names its chat
 
 ### Requirement: The extraction can be followed
-The screen SHALL start the extraction and show the runs with their states, counters and errors, and how many messages are not processed. While a run is active, it SHALL ask for the runs every two seconds, and after the end it SHALL read the messages again.
+The screen SHALL start the extraction and show the runs with their states, counters and errors, and how many messages are not processed. The engineer SHALL be able to work on other tabs while the model is answering. While a run is active, the screen SHALL ask for the runs every two seconds, and after the end it SHALL read the messages again.
 
 #### Scenario: Normal run
 - **WHEN** the engineer starts the extraction and the model answers after 40 seconds
-- **THEN** the run is shown as queued, running and finished, and the proposals appear without a reload of the page
+- **THEN** the run is shown as running and finished, and the proposals appear without a reload of the page
+
+#### Scenario: Decision during a run
+- **WHEN** the engineer confirms a proposal while the model is answering
+- **THEN** it is confirmed at once
 
 #### Scenario: The page is opened during a run
 - **WHEN** the engineer reloads the page while a run is active
